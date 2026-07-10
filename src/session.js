@@ -5,12 +5,13 @@ import { StringDecoder } from "node:string_decoder";
 import { TranscriptBuffer, FirstLineCapture } from "./transcript.js";
 import { clearSessionState, writeSessionState } from "./project-state.js";
 import { ensurePtyHelperExecutable } from "./pty-setup.js";
+import { onTeardown } from "./teardown.js";
 
 const ALT_ON = "\u001b[?1049h\u001b[2J\u001b[H\u001b[?25l";
 const ALT_OFF = "\u001b[?25h\u001b[?1049l";
 const CLEAR_SCREEN = "\u001b[2J\u001b[H";
 
-function escapeByte(value) {
+export function escapeByte(value) {
   const normalized = String(value).toLowerCase();
   if (normalized === "ctrl+]") return 0x1d;
   const match = normalized.match(/^ctrl\+([a-z])$/);
@@ -34,6 +35,10 @@ export async function runSession({
     throw new Error("Clodity sessions require an interactive terminal (TTY).");
   }
 
+  // Validate config before a child exists (#1): a bad escape key must fail
+  // while there is still nothing to clean up.
+  const hotkey = escapeByte(config.escapeKey);
+
   await ensurePtyHelperExecutable();
   const pty = await import("node-pty");
   const cols = process.stdout.columns || 80;
@@ -50,7 +55,6 @@ export async function runSession({
   const firstLine = new FirstLineCapture();
   const inputDecoder = new StringDecoder("utf8");
   const startedAt = new Date().toISOString();
-  const hotkey = escapeByte(config.escapeKey);
   let logStream = null;
   let menuOpen = false;
   let statusScreen = false;
@@ -64,20 +68,36 @@ export async function runSession({
   let menuOwnsAltScreen = false;
   const stdinWasRaw = process.stdin.isRaw;
 
-  if (config.logTranscripts) {
-    const logDirectory = join(cwd, ".clodity", "logs");
-    await mkdir(logDirectory, { recursive: true });
-    logStream = createWriteStream(join(logDirectory, `${timestamp()}-${provider.id}.log`), {
-      mode: 0o600,
-    });
+  function writeToChild(data) {
+    if (!childAlive) return;
+    try {
+      child.write(data);
+    } catch {
+      // Child died between the liveness check and the write (#7).
+    }
   }
 
-  await writeSessionState(cwd, {
-    provider: provider.id,
-    providerPid: child.pid,
-    supervisorPid: process.pid,
-    startedAt,
-  });
+  function killChildAndWait() {
+    if (!childAlive) return Promise.resolve();
+    return new Promise((resolve) => {
+      const killTimer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch { /* Already gone. */ }
+      }, 5000);
+      const cap = setTimeout(resolve, 6000);
+      child.onExit(() => {
+        clearTimeout(killTimer);
+        clearTimeout(cap);
+        resolve();
+      });
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        clearTimeout(killTimer);
+        clearTimeout(cap);
+        resolve();
+      }
+    });
+  }
 
   const switchStatuses = statuses.filter((item) => item.usable && item.id !== provider.id);
   const menuItems = () => [
@@ -194,14 +214,14 @@ export async function runSession({
       if (index > start) {
         const forwarded = buffer.subarray(start, index);
         firstLine.push(forwarded);
-        child.write(inputDecoder.write(forwarded));
+        writeToChild(inputDecoder.write(forwarded));
       }
       openMenu();
       if (index + 1 < buffer.length) handleMenuInput(buffer.subarray(index + 1));
       return;
     }
     firstLine.push(buffer);
-    child.write(inputDecoder.write(buffer));
+    writeToChild(inputDecoder.write(buffer));
   }
 
   function onResize() {
@@ -210,34 +230,30 @@ export async function runSession({
     }
   }
 
-  function onSupervisorSignal(signal) {
-    if (settled || pendingAction) return;
-    pendingAction = { type: "quit" };
-    try { child.kill(signal); } catch { return finish(pendingAction); }
-    stopTimer = setTimeout(() => {
-      try { child.kill("SIGKILL"); } catch { /* Already gone. */ }
-    }, 5000);
-  }
-
-  const onTerminate = () => onSupervisorSignal("SIGTERM");
-  const onHangup = () => onSupervisorSignal("SIGHUP");
-
   let resolveResult;
   const result = new Promise((resolve) => { resolveResult = resolve; });
 
-  async function finish(action) {
+  // The one cleanup path: normal finish, menu quit, and supervisor teardown
+  // (signals, fatal errors) all run this exact sequence (#9, #16).
+  async function cleanup() {
     if (settled) return;
     settled = true;
     clearTimeout(stopTimer);
     process.stdin.off("data", onInput);
     process.stdout.off("resize", onResize);
+    closeMenu();
+    await killChildAndWait();
     process.stdin.setRawMode(Boolean(stdinWasRaw));
     process.stdin.pause();
-    closeMenu();
     logStream?.end();
-    process.off("SIGTERM", onTerminate);
-    process.off("SIGHUP", onHangup);
     await clearSessionState(cwd);
+    unregisterTeardown();
+  }
+
+  const unregisterTeardown = onTeardown(() => cleanup());
+
+  async function finish(action) {
+    await cleanup();
     resolveResult({
       action,
       transcriptLines: transcript.tail(150),
@@ -246,6 +262,8 @@ export async function runSession({
     });
   }
 
+  // Attach output and exit handlers in the same tick as the spawn: an await
+  // before these would drop whatever the child prints in its first moments.
   child.onData((data) => {
     if (/\u001b\[\?(?:47|1047|1049)h/.test(data)) childUsesAltScreen = true;
     if (/\u001b\[\?(?:47|1047|1049)l/.test(data)) childUsesAltScreen = false;
@@ -258,14 +276,28 @@ export async function runSession({
     childExit = event;
     clearTimeout(stopTimer);
     if (pendingAction) finish(pendingAction);
-    else openMenu();
+    else if (!settled) openMenu();
   });
   process.stdin.setRawMode(true);
   process.stdin.resume();
   process.stdin.on("data", onInput);
   process.stdout.on("resize", onResize);
-  process.once("SIGTERM", onTerminate);
-  process.once("SIGHUP", onHangup);
+
+  if (config.logTranscripts) {
+    const logDirectory = join(cwd, ".clodity", "logs");
+    await mkdir(logDirectory, { recursive: true });
+    logStream = createWriteStream(join(logDirectory, `${timestamp()}-${provider.id}.log`), {
+      mode: 0o600,
+    });
+  }
+
+  await writeSessionState(cwd, {
+    provider: provider.id,
+    providerPid: child.pid,
+    supervisorPid: process.pid,
+    startedAt,
+  });
+  if (settled) await clearSessionState(cwd);
 
   return result;
 }
