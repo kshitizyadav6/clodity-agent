@@ -7,6 +7,10 @@ import { runSession } from "./session.js";
 
 const TAKEOVER_PROMPT = "You are taking over an in-progress task from another agent. Read .clodity/handoff.md first, then continue.";
 
+function prettyKey(value) {
+  return String(value).replace(/^ctrl\+/i, "Ctrl+");
+}
+
 export function usage() {
   return [
     "Usage:",
@@ -55,8 +59,15 @@ async function start(initialTask, cwd) {
     process.exitCode = 1;
     return;
   }
+  const hotkeyLine = `clodity · ${prettyKey(config.escapeKey)} for menu`;
   if (resolution.fellBackFrom) {
-    console.log(`${resolution.fellBackFrom} not found or unavailable, starting ${resolution.status.id}`);
+    // Delay past the child's initial paint so the lines are not swallowed.
+    const fallbackLine = `${resolution.fellBackFrom} not found or unavailable, starting ${resolution.status.id}`;
+    setTimeout(() => {
+      process.stderr.write(`\r\n${fallbackLine}\r\n${hotkeyLine}\r\n`);
+    }, 300).unref();
+  } else {
+    console.log(hotkeyLine);
   }
 
   let currentStatus = resolution.status;
@@ -83,7 +94,7 @@ async function start(initialTask, cwd) {
 
     if (result.action.type === "quit") return;
     if (result.action.type === "restart") {
-      console.log(`\r\nRestarting ${provider.displayName}\r\n`);
+      console.log(`\r\nRestarting ${provider.displayName}\r\n${hotkeyLine}`);
       prompt = null;
       continue;
     }
@@ -100,7 +111,7 @@ async function start(initialTask, cwd) {
         gitBefore,
       });
       config = await setDefaultProvider(nextProvider.id);
-      console.log(`\r\nSwitched from ${provider.displayName} to ${nextProvider.displayName}; handoff written.\r\n`);
+      console.log(`\r\nSwitched from ${provider.displayName} to ${nextProvider.displayName}; handoff written.\r\n${hotkeyLine}`);
       currentStatus = nextStatus;
       prompt = TAKEOVER_PROMPT;
     }

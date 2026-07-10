@@ -57,7 +57,8 @@ export async function runSession({
   const startedAt = new Date().toISOString();
   let logStream = null;
   let menuOpen = false;
-  let statusScreen = false;
+  let menuView = "list";
+  let confirmItem = null;
   let selection = 0;
   let childAlive = true;
   let childExit = null;
@@ -131,7 +132,7 @@ export async function runSession({
   }
 
   function drawStatus() {
-    statusScreen = true;
+    menuView = "status";
     process.stdout.write([
       "\u001b[2J\u001b[H",
       `Clodity status\r\n\r\n`,
@@ -143,11 +144,23 @@ export async function runSession({
     ].join(""));
   }
 
+  function drawConfirm() {
+    process.stdout.write([
+      CLEAR_SCREEN,
+      "Clodity · confirm\r\n\r\n",
+      `  ${confirmItem.label}\r\n`,
+      "\r\n  Enter to confirm · Esc to cancel",
+    ].join(""));
+  }
+
   function openMenu() {
     if (menuOpen) return;
     menuOpen = true;
-    statusScreen = false;
-    selection = 0;
+    menuView = "list";
+    confirmItem = null;
+    // On an unexpected child exit the safe default is Restart, not the
+    // first switch target.
+    selection = childAlive ? 0 : switchStatuses.length;
     menuOwnsAltScreen = !childUsesAltScreen;
     process.stdout.write(menuOwnsAltScreen ? ALT_ON : `${CLEAR_SCREEN}\u001b[?25l`);
     drawMenu();
@@ -164,7 +177,8 @@ export async function runSession({
   function closeMenu() {
     if (!menuOpen) return;
     menuOpen = false;
-    statusScreen = false;
+    menuView = "list";
+    confirmItem = null;
     process.stdout.write(menuOwnsAltScreen ? ALT_OFF : `\u001b[?25h${CLEAR_SCREEN}`);
     menuOwnsAltScreen = false;
     resizeWiggle();
@@ -185,12 +199,28 @@ export async function runSession({
   }
 
   function handleMenuInput(data) {
-    if (statusScreen) {
-      statusScreen = false;
+    const input = data.toString("utf8");
+    if (menuView === "status") {
+      menuView = "list";
       drawMenu();
       return;
     }
-    const input = data.toString("utf8");
+    if (menuView === "confirm") {
+      // Only Enter fires the switch (#8); Esc and Ctrl+C cancel.
+      if (input === "\r" || input === "\n") return requestStop(confirmItem);
+      if (input === "\u001b" || input === "\u0003") {
+        menuView = "list";
+        confirmItem = null;
+        drawMenu();
+      }
+      return;
+    }
+    // Esc and Ctrl+C close the menu and never kill anything (1.2). With a
+    // dead child there is no session to return to, so they are ignored.
+    if (input === "\u001b" || input === "\u0003") {
+      if (childAlive) closeMenu();
+      return;
+    }
     const items = menuItems();
     if (input.includes("\u001b[A")) selection = (selection - 1 + items.length) % items.length;
     else if (input.includes("\u001b[B")) selection = (selection + 1) % items.length;
@@ -198,6 +228,11 @@ export async function runSession({
       const item = items[selection];
       if (item.type === "status") return drawStatus();
       if (item.type === "return") return closeMenu();
+      if (item.type === "switch") {
+        menuView = "confirm";
+        confirmItem = item;
+        return drawConfirm();
+      }
       return requestStop(item);
     } else if (data.includes(hotkey) && childAlive) {
       return closeMenu();
