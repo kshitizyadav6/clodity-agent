@@ -5,6 +5,8 @@ export default createProvider({
   displayName: "Cursor Agent",
   binary: "cursor-agent",
   envKeys: ["CURSOR_API_KEY"],
+  installHint: "curl https://cursor.com/install -fsS | bash",
+  loginHint: "cursor-agent login",
   authCommand: ["status"],
   interpretAuth(result) {
     const output = `${result.stdout || ""}${result.stderr || ""}`.toLowerCase();

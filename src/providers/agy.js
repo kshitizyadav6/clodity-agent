@@ -5,6 +5,8 @@ export default createProvider({
   displayName: "Antigravity",
   binary: "agy",
   envKeys: ["ANTIGRAVITY_API_KEY"],
+  installHint: "install the Antigravity CLI (agy)",
+  loginHint: "run `agy` and sign in",
   launchArgs(initialPrompt) {
     return initialPrompt ? ["--prompt-interactive", initialPrompt] : [];
   },

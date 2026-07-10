@@ -1,6 +1,13 @@
 import { cachePath, readJson, writeJsonAtomic } from "./config.js";
 
-const CACHE_TTL_MS = 30_000;
+export const CACHE_TTL_MS = 30_000;
+
+const ESC = String.fromCharCode(27);
+const PAINT = {
+  good: (text) => `${ESC}[32m${text}${ESC}[39m`,
+  bad: (text) => `${ESC}[31m${text}${ESC}[39m`,
+  warn: (text) => `${ESC}[33m${text}${ESC}[39m`,
+};
 
 function cacheIsFresh(cache, now) {
   return cache?.checkedAt && now - cache.checkedAt < CACHE_TTL_MS;
@@ -12,10 +19,9 @@ export async function rollcall(providers, { force = false, now = Date.now() } = 
 
   const previousById = new Map((cache?.providers || []).map((status) => [status.id, status]));
   const statuses = await Promise.all(providers.map(async (provider) => {
-    const timeoutMs = force ? 3000 : 50;
     const [install, auth] = await Promise.all([
-      provider.detectInstall({ timeoutMs }),
-      provider.detectAuth({ timeoutMs }),
+      provider.detectInstall(),
+      provider.detectAuth(),
     ]);
     const previous = previousById.get(provider.id);
     const authStatus = !force && auth.status === "unverified" && previous?.authStatus
@@ -57,7 +63,21 @@ function cell(value, width) {
   return String(value).padEnd(width);
 }
 
-export function formatRollcall(statuses) {
+function paintInstalled(text, color) {
+  if (!color) return text;
+  return text.trimEnd() === "yes" ? PAINT.good(text) : PAINT.bad(text);
+}
+
+function paintAuth(text, color) {
+  if (!color) return text;
+  const value = text.trimEnd();
+  if (value === "authenticated") return PAINT.good(text);
+  if (value === "not-authenticated") return PAINT.bad(text);
+  if (value === "unverified") return PAINT.warn(text);
+  return text;
+}
+
+export function formatRollcall(statuses, { color = false } = {}) {
   const rows = statuses.map((status) => [
     status.displayName,
     status.installed ? "yes" : "no",
@@ -69,7 +89,30 @@ export function formatRollcall(statuses) {
     header.length,
     ...rows.map((row) => String(row[index]).length),
   ));
-  return [headers, ...rows]
-    .map((row) => row.map((value, index) => cell(value, widths[index])).join("  ").trimEnd())
-    .join("\n");
+  const renderRow = (row, isHeader) => row
+    .map((value, index) => {
+      const padded = cell(value, widths[index]);
+      if (isHeader || !color) return padded;
+      if (index === 1) return paintInstalled(padded, color);
+      if (index === 3) return paintAuth(padded, color);
+      return padded;
+    })
+    .join("  ")
+    .trimEnd();
+  return [renderRow(headers, true), ...rows.map((row) => renderRow(row, false))].join("\n");
+}
+
+// One fix line per red or yellow row, sourced from the adapters.
+export function rollcallHints(statuses, getProvider) {
+  const hints = [];
+  for (const status of statuses) {
+    const provider = getProvider(status.id);
+    if (!provider) continue;
+    if (!status.installed && provider.installHint) {
+      hints.push(`${status.displayName}: not installed → ${provider.installHint}`);
+    } else if (status.installed && status.authStatus === "not-authenticated" && provider.loginHint) {
+      hints.push(`${status.displayName}: not logged in → ${provider.loginHint}`);
+    }
+  }
+  return hints;
 }

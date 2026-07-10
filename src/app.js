@@ -1,7 +1,13 @@
-import { loadConfig, setDefaultProvider } from "./config.js";
+import { cachePath, loadConfig, readJson, setDefaultProvider } from "./config.js";
 import { getProvider, providers } from "./providers/index.js";
-import { formatRollcall, resolveProvider, rollcall } from "./rollcall.js";
-import { gitSnapshot, writeHandoff } from "./handoff.js";
+import {
+  CACHE_TTL_MS,
+  formatRollcall,
+  resolveProvider,
+  rollcall,
+  rollcallHints,
+} from "./rollcall.js";
+import { gitSnapshotWithMtimes, writeHandoff } from "./handoff.js";
 import { readProjectStatus } from "./project-state.js";
 import { runSession } from "./session.js";
 
@@ -22,9 +28,18 @@ export function usage() {
   ].join("\n");
 }
 
-async function doctor() {
-  const statuses = await rollcall(providers, { force: true });
-  console.log(formatRollcall(statuses));
+async function doctor({ refresh = false } = {}) {
+  const cache = await readJson(cachePath(), null);
+  const ageMs = cache?.checkedAt ? Date.now() - cache.checkedAt : null;
+  const statuses = await rollcall(providers, { force: refresh });
+  const usedCache = !refresh && ageMs !== null && ageMs < CACHE_TTL_MS;
+  console.log(usedCache
+    ? `Rollcall (cached ${Math.round(ageMs / 1000)}s ago · --refresh to bypass)`
+    : "Rollcall (fresh check)");
+  const color = !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
+  console.log(formatRollcall(statuses, { color }));
+  const hints = rollcallHints(statuses, getProvider);
+  if (hints.length) console.log(["", ...hints].join("\n"));
 }
 
 async function useProvider(id) {
@@ -40,7 +55,20 @@ async function useProvider(id) {
 async function showStatus(cwd) {
   const config = await loadConfig();
   const project = await readProjectStatus(cwd);
-  console.log(`Default provider: ${config.defaultProvider}`);
+  // Report both the stored default and what would actually launch (#12),
+  // using the same resolution the launcher itself uses.
+  const statuses = await rollcall(providers);
+  const resolution = resolveProvider(config, statuses);
+  const stored = statuses.find((item) => item.id === config.defaultProvider);
+  const reason = !stored
+    ? "unknown provider"
+    : !stored.installed
+      ? "not installed"
+      : stored.authStatus === "not-authenticated"
+        ? "not logged in"
+        : null;
+  console.log(`Default provider: ${config.defaultProvider}${reason ? ` (currently unusable: ${reason})` : ""}`);
+  console.log(`Would launch: ${resolution.status ? resolution.status.id : "nothing (no usable provider)"}`);
   console.log(project.session
     ? `Current session: ${project.session.provider} (PID ${project.session.providerPid})`
     : "Current session: none");
@@ -55,6 +83,8 @@ async function start(initialTask, cwd) {
   const resolution = resolveProvider(config, statuses);
   if (!resolution.status) {
     console.error(formatRollcall(statuses));
+    const hints = rollcallHints(statuses, getProvider);
+    if (hints.length) console.error(["", ...hints].join("\n"));
     console.error("\nNo usable provider found. Install or log in to a supported CLI, then run `clodity-agent doctor`.");
     process.exitCode = 1;
     return;
@@ -77,7 +107,7 @@ async function start(initialTask, cwd) {
 
   while (currentStatus) {
     const provider = getProvider(currentStatus.id);
-    const gitBefore = await gitSnapshot(cwd);
+    const gitBefore = await gitSnapshotWithMtimes(cwd);
     const result = await runSession({
       provider,
       status: currentStatus,
@@ -124,7 +154,7 @@ export async function run(argv = process.argv.slice(2), cwd = process.cwd()) {
     console.log(usage());
     return;
   }
-  if (command === "doctor") return doctor();
+  if (command === "doctor") return doctor({ refresh: rest.includes("--refresh") });
   if (command === "status") return showStatus(cwd);
   if (command === "use") {
     if (rest.length !== 1) throw new Error("Usage: clodity-agent use <provider>");

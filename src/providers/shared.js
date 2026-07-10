@@ -2,6 +2,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileExists, findExecutable, runCapture } from "../process-utils.js";
 
+// One timeout for every probe, cached path and doctor alike (#2). The cache
+// keeps the resolved version so the cost is paid once per TTL.
+export const VERSION_TIMEOUT_MS = 3000;
+
 export function createProvider({
   id,
   displayName,
@@ -10,14 +14,18 @@ export function createProvider({
   envKeys = [],
   authCommand = null,
   interpretAuth = null,
+  installHint = null,
+  loginHint = null,
   launchArgs = (initialPrompt) => initialPrompt ? [initialPrompt] : [],
 }) {
   return {
     id,
     displayName,
     binary,
+    installHint,
+    loginHint,
 
-    async detectInstall({ timeoutMs = 50 } = {}) {
+    async detectInstall({ timeoutMs = VERSION_TIMEOUT_MS } = {}) {
       const path = await findExecutable(binary);
       if (!path) return { installed: false, path: null, version: null };
       const result = await runCapture(path, ["--version"], { timeoutMs });
@@ -27,18 +35,18 @@ export function createProvider({
       return { installed: true, path, version };
     },
 
-    async detectAuth({ timeoutMs = 50 } = {}) {
+    async detectAuth({ timeoutMs = VERSION_TIMEOUT_MS, path = null } = {}) {
       if (envKeys.some((key) => Boolean(process.env[key]))) {
         return { status: "authenticated", source: "environment" };
       }
       for (const relative of credentialFiles) {
-        const path = relative.startsWith("/") ? relative : join(homedir(), relative);
-        if (await fileExists(path)) {
+        const credentialPath = relative.startsWith("/") ? relative : join(homedir(), relative);
+        if (await fileExists(credentialPath)) {
           return { status: "authenticated", source: "credential-file" };
         }
       }
       if (authCommand && interpretAuth) {
-        const result = await runCapture(binary, authCommand, { timeoutMs });
+        const result = await runCapture(path || binary, authCommand, { timeoutMs });
         const status = interpretAuth(result);
         if (status) return { status, source: "offline-status" };
       }

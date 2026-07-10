@@ -1,41 +1,29 @@
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { runCapture } from "./process-utils.js";
+import { gitSnapshot, renderGitState } from "./git.js";
 
-function namesFromStatus(status) {
-  return status
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => line.slice(3).split(" -> ").at(-1).replace(/^"|"$/g, ""));
-}
-
-export async function gitSnapshot(cwd) {
-  const probe = await runCapture("git", ["rev-parse", "--is-inside-work-tree"], {
-    cwd,
-    timeoutMs: 500,
-  });
-  if (!probe.ok || probe.stdout.trim() !== "true") return null;
-
-  const result = await runCapture("git", ["status", "--short"], { cwd, timeoutMs: 1000 });
-  const status = result.ok ? result.stdout.trimEnd() : "";
+export async function gitSnapshotWithMtimes(cwd) {
+  const snapshot = await gitSnapshot(cwd);
   const mtimes = {};
-  await Promise.all(namesFromStatus(status).map(async (name) => {
+  await Promise.all(snapshot.entries.map(async (entry) => {
     try {
-      mtimes[name] = (await stat(join(cwd, name))).mtimeMs;
+      mtimes[entry.name] = (await stat(join(cwd, entry.name))).mtimeMs;
     } catch {
-      mtimes[name] = null;
+      mtimes[entry.name] = null;
     }
   }));
-  return { status, mtimes };
+  return { ...snapshot, mtimes };
 }
 
 function modifiedDuringSession(before, after) {
-  if (!after) return [];
-  const beforeLines = new Set((before?.status || "").split("\n").filter(Boolean));
+  if (!after || after.state === "unknown") return [];
+  const beforeKeys = new Set((before?.entries || []).map((entry) => `${entry.xy} ${entry.name}`));
   const changed = new Set();
-  for (const line of after.status.split("\n").filter(Boolean)) {
-    const name = namesFromStatus(line)[0];
-    if (!beforeLines.has(line) || before?.mtimes?.[name] !== after.mtimes[name]) changed.add(name);
+  for (const entry of after.entries) {
+    if (!beforeKeys.has(`${entry.xy} ${entry.name}`)
+      || before?.mtimes?.[entry.name] !== after.mtimes[entry.name]) {
+      changed.add(entry.name);
+    }
   }
   return [...changed].sort();
 }
@@ -54,7 +42,7 @@ export async function writeHandoff({
   transcriptLines,
   gitBefore,
 }) {
-  const gitAfter = await gitSnapshot(cwd);
+  const gitAfter = await gitSnapshotWithMtimes(cwd);
   const changedFiles = modifiedDuringSession(gitBefore, gitAfter);
   const taskLabel = taskWasGuessed ? "Best-guess first typed line" : "Original task";
   const content = [
@@ -70,9 +58,9 @@ export async function writeHandoff({
     "",
     indented(transcriptLines),
     "",
-    "## Git status --short",
+    "## Git state",
     "",
-    indented(gitAfter?.status, "(not a Git repository or clean working tree)"),
+    indented(renderGitState(gitAfter)),
     "",
     "## Files modified during this session",
     "",

@@ -6,6 +6,8 @@ export default createProvider({
   binary: "claude",
   credentialFiles: [".claude/.credentials.json"],
   envKeys: ["ANTHROPIC_API_KEY"],
+  installHint: "npm install -g @anthropic-ai/claude-code",
+  loginHint: "run `claude` and complete /login",
   authCommand: ["auth", "status"],
   interpretAuth(result) {
     const output = `${result.stdout || ""}${result.stderr || ""}`;

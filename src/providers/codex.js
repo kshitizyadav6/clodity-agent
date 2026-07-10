@@ -6,6 +6,8 @@ export default createProvider({
   binary: "codex",
   credentialFiles: [".codex/auth.json"],
   envKeys: ["OPENAI_API_KEY"],
+  installHint: "npm install -g @openai/codex",
+  loginHint: "codex login",
   authCommand: ["login", "status"],
   interpretAuth(result) {
     const output = `${result.stdout || ""}${result.stderr || ""}`.toLowerCase();
