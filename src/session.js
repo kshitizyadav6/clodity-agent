@@ -1,0 +1,271 @@
+import { createWriteStream } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
+import { TranscriptBuffer, FirstLineCapture } from "./transcript.js";
+import { clearSessionState, writeSessionState } from "./project-state.js";
+import { ensurePtyHelperExecutable } from "./pty-setup.js";
+
+const ALT_ON = "\u001b[?1049h\u001b[2J\u001b[H\u001b[?25l";
+const ALT_OFF = "\u001b[?25h\u001b[?1049l";
+const CLEAR_SCREEN = "\u001b[2J\u001b[H";
+
+function escapeByte(value) {
+  const normalized = String(value).toLowerCase();
+  if (normalized === "ctrl+]") return 0x1d;
+  const match = normalized.match(/^ctrl\+([a-z])$/);
+  if (match) return match[1].charCodeAt(0) - 96;
+  throw new Error(`Unsupported escape key: ${value}`);
+}
+
+function timestamp() {
+  return new Date().toISOString().replace(/[:.]/g, "-");
+}
+
+export async function runSession({
+  provider,
+  status,
+  statuses,
+  config,
+  cwd,
+  initialPrompt,
+}) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY || !process.stdin.setRawMode) {
+    throw new Error("Clodity sessions require an interactive terminal (TTY).");
+  }
+
+  await ensurePtyHelperExecutable();
+  const pty = await import("node-pty");
+  const cols = process.stdout.columns || 80;
+  const rows = process.stdout.rows || 24;
+  const child = pty.spawn(status.path || provider.binary, provider.launchArgs(initialPrompt), {
+    name: process.env.TERM || "xterm-256color",
+    cols,
+    rows,
+    cwd,
+    env: process.env,
+  });
+
+  const transcript = new TranscriptBuffer(2000);
+  const firstLine = new FirstLineCapture();
+  const inputDecoder = new StringDecoder("utf8");
+  const startedAt = new Date().toISOString();
+  const hotkey = escapeByte(config.escapeKey);
+  let logStream = null;
+  let menuOpen = false;
+  let statusScreen = false;
+  let selection = 0;
+  let childAlive = true;
+  let childExit = null;
+  let pendingAction = null;
+  let stopTimer = null;
+  let settled = false;
+  let childUsesAltScreen = false;
+  let menuOwnsAltScreen = false;
+  const stdinWasRaw = process.stdin.isRaw;
+
+  if (config.logTranscripts) {
+    const logDirectory = join(cwd, ".clodity", "logs");
+    await mkdir(logDirectory, { recursive: true });
+    logStream = createWriteStream(join(logDirectory, `${timestamp()}-${provider.id}.log`), {
+      mode: 0o600,
+    });
+  }
+
+  await writeSessionState(cwd, {
+    provider: provider.id,
+    providerPid: child.pid,
+    supervisorPid: process.pid,
+    startedAt,
+  });
+
+  const switchStatuses = statuses.filter((item) => item.usable && item.id !== provider.id);
+  const menuItems = () => [
+    ...switchStatuses.map((item) => ({
+      type: "switch",
+      providerId: item.id,
+      label: `Switch to ${item.displayName} and make it default`,
+    })),
+    { type: "restart", label: `Restart ${provider.displayName}` },
+    { type: "status", label: "Show status" },
+    ...(!childAlive ? [] : [{ type: "return", label: "Return to session" }]),
+    { type: "quit", label: "Quit Clodity" },
+  ];
+
+  function drawMenu() {
+    const items = menuItems();
+    selection = Math.min(selection, items.length - 1);
+    const exitDescription = childExit?.signal
+      ? `signal ${childExit.signal}`
+      : `code ${childExit?.exitCode ?? "unknown"}`;
+    const heading = childAlive
+      ? `Clodity · ${provider.displayName}`
+      : `Clodity · child exited with ${exitDescription}`;
+    const lines = [
+      "\u001b[2J\u001b[H",
+      `${heading}\r\n\r\n`,
+      ...items.map((item, index) => `${index === selection ? "›" : " "} ${item.label}\r\n`),
+      "\r\n  ↑/↓ move · Enter select",
+    ];
+    process.stdout.write(lines.join(""));
+  }
+
+  function drawStatus() {
+    statusScreen = true;
+    process.stdout.write([
+      "\u001b[2J\u001b[H",
+      `Clodity status\r\n\r\n`,
+      `Provider: ${provider.displayName}\r\n`,
+      `Child PID: ${child.pid}\r\n`,
+      `Started: ${startedAt}\r\n`,
+      `State: ${childAlive ? "running" : "exited"}\r\n`,
+      "\r\nPress any key to return",
+    ].join(""));
+  }
+
+  function openMenu() {
+    if (menuOpen) return;
+    menuOpen = true;
+    statusScreen = false;
+    selection = 0;
+    menuOwnsAltScreen = !childUsesAltScreen;
+    process.stdout.write(menuOwnsAltScreen ? ALT_ON : `${CLEAR_SCREEN}\u001b[?25l`);
+    drawMenu();
+  }
+
+  function resizeWiggle() {
+    if (!childAlive) return;
+    const width = process.stdout.columns || cols;
+    const height = process.stdout.rows || rows;
+    child.resize(Math.max(1, width - 1), height);
+    child.resize(width, height);
+  }
+
+  function closeMenu() {
+    if (!menuOpen) return;
+    menuOpen = false;
+    statusScreen = false;
+    process.stdout.write(menuOwnsAltScreen ? ALT_OFF : `\u001b[?25h${CLEAR_SCREEN}`);
+    menuOwnsAltScreen = false;
+    resizeWiggle();
+  }
+
+  function requestStop(action) {
+    pendingAction = action;
+    closeMenu();
+    if (!childAlive) return finish(action);
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      return finish(action);
+    }
+    stopTimer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch { /* Already gone. */ }
+    }, 5000);
+  }
+
+  function handleMenuInput(data) {
+    if (statusScreen) {
+      statusScreen = false;
+      drawMenu();
+      return;
+    }
+    const input = data.toString("utf8");
+    const items = menuItems();
+    if (input.includes("\u001b[A")) selection = (selection - 1 + items.length) % items.length;
+    else if (input.includes("\u001b[B")) selection = (selection + 1) % items.length;
+    else if (input === "\r" || input === "\n") {
+      const item = items[selection];
+      if (item.type === "status") return drawStatus();
+      if (item.type === "return") return closeMenu();
+      return requestStop(item);
+    } else if (data.includes(hotkey) && childAlive) {
+      return closeMenu();
+    }
+    drawMenu();
+  }
+
+  function onInput(data) {
+    if (menuOpen) return handleMenuInput(data);
+    const buffer = Buffer.from(data);
+    let start = 0;
+    for (let index = 0; index < buffer.length; index += 1) {
+      if (buffer[index] !== hotkey) continue;
+      if (index > start) {
+        const forwarded = buffer.subarray(start, index);
+        firstLine.push(forwarded);
+        child.write(inputDecoder.write(forwarded));
+      }
+      openMenu();
+      if (index + 1 < buffer.length) handleMenuInput(buffer.subarray(index + 1));
+      return;
+    }
+    firstLine.push(buffer);
+    child.write(inputDecoder.write(buffer));
+  }
+
+  function onResize() {
+    if (childAlive && !menuOpen) {
+      child.resize(process.stdout.columns || 80, process.stdout.rows || 24);
+    }
+  }
+
+  function onSupervisorSignal(signal) {
+    if (settled || pendingAction) return;
+    pendingAction = { type: "quit" };
+    try { child.kill(signal); } catch { return finish(pendingAction); }
+    stopTimer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch { /* Already gone. */ }
+    }, 5000);
+  }
+
+  const onTerminate = () => onSupervisorSignal("SIGTERM");
+  const onHangup = () => onSupervisorSignal("SIGHUP");
+
+  let resolveResult;
+  const result = new Promise((resolve) => { resolveResult = resolve; });
+
+  async function finish(action) {
+    if (settled) return;
+    settled = true;
+    clearTimeout(stopTimer);
+    process.stdin.off("data", onInput);
+    process.stdout.off("resize", onResize);
+    process.stdin.setRawMode(Boolean(stdinWasRaw));
+    process.stdin.pause();
+    closeMenu();
+    logStream?.end();
+    process.off("SIGTERM", onTerminate);
+    process.off("SIGHUP", onHangup);
+    await clearSessionState(cwd);
+    resolveResult({
+      action,
+      transcriptLines: transcript.tail(150),
+      firstTypedLine: firstLine.value,
+      exit: childExit,
+    });
+  }
+
+  child.onData((data) => {
+    if (/\u001b\[\?(?:47|1047|1049)h/.test(data)) childUsesAltScreen = true;
+    if (/\u001b\[\?(?:47|1047|1049)l/.test(data)) childUsesAltScreen = false;
+    transcript.push(data);
+    logStream?.write(data);
+    if (!menuOpen) process.stdout.write(data);
+  });
+  child.onExit((event) => {
+    childAlive = false;
+    childExit = event;
+    clearTimeout(stopTimer);
+    if (pendingAction) finish(pendingAction);
+    else openMenu();
+  });
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  process.stdin.on("data", onInput);
+  process.stdout.on("resize", onResize);
+  process.once("SIGTERM", onTerminate);
+  process.once("SIGHUP", onHangup);
+
+  return result;
+}
