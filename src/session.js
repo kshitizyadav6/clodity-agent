@@ -1,10 +1,13 @@
 import { createWriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { TranscriptBuffer, FirstLineCapture } from "./transcript.js";
 import { clearSessionState, writeSessionState } from "./project-state.js";
 import { ensurePtyHelperExecutable } from "./pty-setup.js";
+import { providers } from "./providers/index.js";
+import { rollcall } from "./rollcall.js";
 import { onTeardown } from "./teardown.js";
 
 const ALT_ON = "\u001b[?1049h\u001b[2J\u001b[H\u001b[?25l";
@@ -56,6 +59,7 @@ export async function runSession({
   const firstLine = new FirstLineCapture();
   const inputDecoder = new StringDecoder("utf8");
   const startedAt = new Date().toISOString();
+  const sessionToken = randomUUID();
   let logStream = null;
   let menuOpen = false;
   let menuView = "list";
@@ -101,7 +105,7 @@ export async function runSession({
     });
   }
 
-  const switchStatuses = statuses.filter((item) => item.usable && item.id !== provider.id);
+  let switchStatuses = statuses.filter((item) => item.usable && item.id !== provider.id);
   const menuItems = () => [
     ...switchStatuses.map((item) => ({
       type: "switch",
@@ -119,14 +123,20 @@ export async function runSession({
     { type: "quit", label: "Quit Clodity" },
   ];
 
+  function elapsed() {
+    const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000));
+    return `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;
+  }
+
   function drawMenu() {
     const items = menuItems();
     selection = Math.min(selection, items.length - 1);
     const exitDescription = childExit?.signal
       ? `signal ${childExit.signal}`
       : `code ${childExit?.exitCode ?? "unknown"}`;
+    const size = `${process.stdout.columns || cols}×${process.stdout.rows || rows}`;
     const heading = childAlive
-      ? `Clodity · ${provider.displayName}`
+      ? `Clodity · ${provider.displayName} · PID ${child.pid} · ${elapsed()} · ${size}`
       : `Clodity · child exited with ${exitDescription}`;
     const lines = [
       "\u001b[2J\u001b[H",
@@ -170,6 +180,13 @@ export async function runSession({
     menuOwnsAltScreen = !childUsesAltScreen;
     process.stdout.write(menuOwnsAltScreen ? ALT_ON : `${CLEAR_SCREEN}\u001b[?25l`);
     drawMenu();
+    // Refresh the switch targets from current rollcall data (#11); redraw if
+    // the menu is still open when the result lands.
+    rollcall(providers).then((fresh) => {
+      if (!menuOpen) return;
+      switchStatuses = fresh.filter((item) => item.usable && item.id !== provider.id);
+      if (menuView === "list") drawMenu();
+    }).catch(() => { /* Menu keeps its snapshot on a failed refresh. */ });
   }
 
   function resizeWiggle() {
@@ -287,7 +304,7 @@ export async function runSession({
     process.stdin.setRawMode(Boolean(stdinWasRaw));
     process.stdin.pause();
     logStream?.end();
-    await clearSessionState(cwd);
+    await clearSessionState(cwd, { token: sessionToken });
     unregisterTeardown();
   }
 
@@ -340,9 +357,10 @@ export async function runSession({
     provider: provider.id,
     providerPid: child.pid,
     supervisorPid: process.pid,
+    sessionToken,
     startedAt,
   });
-  if (settled) await clearSessionState(cwd);
+  if (settled) await clearSessionState(cwd, { token: sessionToken });
 
   return result;
 }

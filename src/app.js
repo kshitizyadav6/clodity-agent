@@ -11,7 +11,7 @@ import { renderHandoff, writeHandoff } from "./handoff.js";
 import { installInstructionBlock, removeInstructionBlock } from "./instructions.js";
 import { Journal, readJournal } from "./journal.js";
 import { readProjectStatus } from "./project-state.js";
-import { fileExists } from "./process-utils.js";
+import { fileExists, newestFile } from "./process-utils.js";
 import { runSession } from "./session.js";
 import { onTeardown } from "./teardown.js";
 import { startWatcher } from "./watcher.js";
@@ -33,6 +33,8 @@ export function usage() {
     "  clodity-agent doctor          Show provider rollcall (--refresh bypasses the cache)",
     "  clodity-agent status          Show current session and last handoff",
     "  clodity-agent handoff         Render a handoff from the journal on demand",
+    "  clodity-agent logs            Tail the last session log",
+    "  clodity-agent --version       Print the Clodity version",
   ].join("\n");
 }
 
@@ -59,14 +61,43 @@ async function doctor({ refresh = false } = {}) {
   if (hints.length) console.log(["", ...hints].join("\n"));
 }
 
-async function useProvider(id) {
-  const provider = getProvider(id);
-  if (!provider) throw new Error(`Unknown provider: ${id}`);
+// Fuzzy provider matching for `use` (#13): exact id or display name first,
+// then a unique substring of either.
+export function matchProvider(input) {
+  const needle = String(input).toLowerCase();
+  const exact = providers.find((item) => item.id === needle
+    || item.displayName.toLowerCase() === needle);
+  if (exact) return { provider: exact, matches: [exact] };
+  const matches = providers.filter((item) => item.id.includes(needle)
+    || item.displayName.toLowerCase().includes(needle));
+  return { provider: matches.length === 1 ? matches[0] : null, matches };
+}
+
+async function useProvider(input) {
+  const { provider, matches } = matchProvider(input);
+  if (!provider) {
+    const valid = providers.map((item) => item.id).join(", ");
+    throw new Error(matches.length > 1
+      ? `Ambiguous provider: ${input} (matches ${matches.map((item) => item.id).join(", ")}). Valid providers: ${valid}`
+      : `Unknown provider: ${input}. Valid providers: ${valid}`);
+  }
   const statuses = await rollcall(providers, { force: true });
-  const status = statuses.find((item) => item.id === id);
+  const status = statuses.find((item) => item.id === provider.id);
   if (!status?.usable) throw new Error(`${provider.displayName} is not available.`);
-  await setDefaultProvider(id);
+  await setDefaultProvider(provider.id);
   console.log(`${provider.displayName} is now the default provider.`);
+}
+
+async function showLogs(cwd) {
+  const best = await newestFile(join(cwd, ".clodity", "logs"), ".log");
+  if (!best) {
+    console.log("No session logs found. Enable them with logTranscripts: true in the config.");
+    return;
+  }
+  const lines = (await readFile(best.path, "utf8")).split("\n");
+  const tail = lines.slice(-50);
+  console.log(`${best.path} (last ${tail.length} lines)\n`);
+  console.log(tail.join("\n"));
 }
 
 async function showStatus(cwd) {
@@ -218,6 +249,12 @@ export async function run(argv = process.argv.slice(2), cwd = process.cwd()) {
     console.log(usage());
     return;
   }
+  if (command === "--version" || command === "-v") {
+    const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+    console.log(packageJson.version);
+    return;
+  }
+  if (command === "logs") return showLogs(cwd);
   if (command === "doctor") return doctor({ refresh: rest.includes("--refresh") });
   if (command === "status") return showStatus(cwd);
   if (command === "handoff") return showHandoff(cwd);

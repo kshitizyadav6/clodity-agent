@@ -19,10 +19,12 @@ export async function rollcall(providers, { force = false, now = Date.now() } = 
 
   const previousById = new Map((cache?.providers || []).map((status) => [status.id, status]));
   const statuses = await Promise.all(providers.map(async (provider) => {
-    const [install, auth] = await Promise.all([
-      provider.detectInstall(),
-      provider.detectAuth(),
-    ]);
+    const install = await provider.detectInstall();
+    // The auth probe reuses the path detectInstall resolved and is skipped
+    // entirely when the CLI is not installed (#3).
+    const auth = install.installed
+      ? await provider.detectAuth({ path: install.path })
+      : { status: "unverified", source: null };
     const previous = previousById.get(provider.id);
     const authStatus = !force && auth.status === "unverified" && previous?.authStatus
       && previous.authStatus !== "unverified"
@@ -51,6 +53,7 @@ export function resolveProvider(config, statuses) {
   if (preferred?.usable) return { status: preferred, fellBackFrom: null };
 
   for (const id of config.fallbackOrder) {
+    if (id === config.defaultProvider) continue; // Already checked above (#10).
     const candidate = byId.get(id);
     if (candidate?.usable) {
       return { status: candidate, fellBackFrom: config.defaultProvider };

@@ -1,12 +1,12 @@
-# Clodity v0.1
+# Clodity v0.1.1
 
-Clodity is a thin passthrough supervisor for coding-agent CLIs. Running `clodity-agent` opens the configured provider's native interactive UI. Press `Ctrl+]` to switch to another installed provider, restart the current provider, inspect status, return, or quit.
+Clodity is a thin passthrough supervisor for coding-agent CLIs. Running `clodity-agent` opens the configured provider's native interactive UI. Press `Ctrl+]` to open the menu: switch to another installed provider, restart the current one, inspect status, return, or quit.
 
 Clodity does not parse the child's UI or automatically detect rate limits. The user decides when to switch.
 
 ## Install
 
-Clodity requires Node.js 20 or newer and at least one supported provider CLI.
+Clodity requires Node.js 20.6 or newer and at least one supported provider CLI.
 
 ```sh
 npm install
@@ -18,40 +18,66 @@ Then run:
 ```sh
 clodity-agent
 clodity-agent "implement the task"
-clodity-agent doctor
-clodity-agent use codex
+clodity-agent doctor            # provider rollcall; --refresh bypasses the cache
+clodity-agent use codex         # fuzzy: `use cursor` resolves to cursor-agent
 clodity-agent status
+clodity-agent handoff           # render a handoff from the journal on demand
+clodity-agent logs              # tail the last session log
+clodity-agent --version
 ```
 
-The default provider order is Claude Code, Codex, Antigravity, then Cursor Agent. If the configured default is unavailable, Clodity temporarily uses the first usable fallback without changing the saved default. Choosing a provider from the switch menu makes that provider the new default.
+The default provider order is Claude Code, Codex, Antigravity, then Cursor Agent. If the configured default is unavailable, Clodity temporarily uses the first usable fallback without changing the saved default; `status` shows both the stored default and what would actually launch. Choosing a provider from the switch menu makes that provider the new default.
+
+Every session start prints one line — `clodity · Ctrl+] for menu` — so the escape hatch is never a secret.
 
 ## Supported providers
 
 Provider behavior lives in one adapter per CLI under `src/providers/`.
 
-| Provider | Binary | Interactive initial prompt |
-| --- | --- | --- |
-| Claude Code | `claude` | positional prompt |
-| Codex | `codex` | positional prompt |
-| Antigravity | `agy` | `--prompt-interactive` |
-| Cursor Agent | `cursor-agent` | positional prompt |
+| Provider | Binary | Interactive initial prompt | Instruction file |
+| --- | --- | --- | --- |
+| Claude Code | `claude` | positional prompt | `CLAUDE.md` |
+| Codex | `codex` | positional prompt | `AGENTS.md` |
+| Antigravity | `agy` | `--prompt-interactive` | `AGENTS.md` |
+| Cursor Agent | `cursor-agent` | positional prompt | `AGENTS.md` |
 
-Install and authentication results are cached briefly in `~/.config/clodity/cache.json`. Credential files and offline status commands are used where available; an `unverified` result remains launchable so keychain-backed installations are not incorrectly rejected.
+Install and authentication results are cached briefly in `~/.config/clodity/cache.json`. Credential files and offline status commands are used where available; an `unverified` result remains launchable so keychain-backed installations are not incorrectly rejected. `doctor` prints a fix line for every provider that is missing or logged out.
+
+## The journal
+
+While a session runs, Clodity keeps a continuously written journal under `.clodity/journal/`:
+
+- `state.json` — sequence counter, per-session activity counter, provider, task, and a pointer to the provider's own native session log (Claude Code and Codex).
+- `worklog.md` — intent lines. A managed block in the provider's instruction file asks the agent to append one line per edit or completed step (`HH:MM · did · file(s) · why · next · agent`). For Claude Code, a PostToolUse hook installed in `.claude/settings.local.json` appends `hook`-tagged edit lines automatically while the session is live.
+- `events.log` — facts recorded by a file watcher, independent of what any agent says: one `edit · file +a -d` line per change batch, plus session lifecycle lines.
+- `transcript.log` — the ANSI-stripped output tee, flushed at most every 250ms and capped at 5000 lines.
+
+Everything the journal writes — and the rendered handoff — passes through one sanitizer that masks `sk-…`, `Bearer …`, `ghp_…`, `AWS_…=…`, and long base64-looking values behind an equals sign.
+
+The managed instruction block is fenced with `<!-- clodity:begin -->` / `<!-- clodity:end -->`. If Clodity created the file it is removed when the session ends; if your file already existed, only the fenced block is rewritten and it is marked inactive on exit.
 
 ## Switching and handoff
 
-Clodity forwards terminal input and output through a PTY, including the child's approval prompts, Ctrl+C handling, and full-screen UI. It intercepts only the configured escape key. On a switch it:
+Clodity forwards terminal input and output through a PTY, including the child's approval prompts, Ctrl+C handling, and full-screen UI. It intercepts only the configured escape key. Inside the menu, selecting a provider shows a confirm step — only Enter fires the switch; Esc and Ctrl+C cancel and never kill anything.
+
+On a confirmed switch Clodity:
 
 1. asks the child to terminate, then kills it after five seconds if needed;
-2. writes `.clodity/handoff.md` with the task, the last 150 transcript lines, and read-only Git status information;
+2. renders `.clodity/handoff.md` from the journal — task, worklog tail, observed events, git state, and pointers to the full transcript and native session log;
 3. saves the selected provider as the default;
 4. starts that provider in the same working directory with instructions to read the handoff.
 
-The transcript ring buffer is always kept in memory for handoff. Full transcript logging is off by default because logs may contain secrets.
+If nothing happened during the session — no worklog lines, no observed edits — the switch is a no-op: no handoff is written and the next provider starts bare, exactly as if you had started there.
 
-If the child exits or crashes independently, Clodity opens the menu and shows the exit code. It never relaunches a provider automatically.
+Git state in the handoff is tri-state (clean / dirty / unavailable); a timeout is reported as unavailable, never as a clean tree. Clodity never stages, commits, resets, or otherwise changes Git state.
 
-Switching while the child is waiting on an approval prompt ends that pending action. Files remain untouched and the next agent receives the handoff, but it may repeat the interrupted step. This is an accepted v0.1 limitation.
+If the child exits or crashes independently, Clodity opens the menu with the exit code, defaulting to Restart — or "Restart with handoff" when the journal holds real activity. It never relaunches a provider automatically.
+
+Switching while the child is waiting on an approval prompt ends that pending action. Files remain untouched and the next agent receives the handoff, but it may repeat the interrupted step. This remains an accepted limitation.
+
+## Teardown guarantees
+
+Every exit path — menu quit, child exit, SIGINT/SIGTERM/SIGHUP, an unhandled error — runs one idempotent teardown: the child is terminated (with SIGKILL escalation), the journal is flushed and closed, the instruction block and hooks are removed, the terminal is restored to cooked mode with the cursor visible, and `.clodity/session.json` is cleared only when both the PID and the random session token match.
 
 ## Configuration and project state
 
@@ -66,10 +92,10 @@ User configuration is stored at `~/.config/clodity/config.json`:
 }
 ```
 
-Project handoffs, session state, and optional logs live under `.clodity/`. Add this line to a project's `.gitignore` if you do not want that state committed:
+Project handoffs, the journal, session state, and optional logs live under `.clodity/`. Add this line to a project's `.gitignore` if you do not want that state committed (`status` warns when `logTranscripts` is on and it is missing):
 
 ```gitignore
 .clodity/
 ```
 
-Clodity never stages, commits, resets, or otherwise changes Git state.
+Raw session logs are off by default because transcripts can contain secrets; the journal's sanitizer masks the common shapes but is not a guarantee.

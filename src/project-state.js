@@ -11,10 +11,14 @@ export async function writeSessionState(cwd, value) {
   await writeJsonAtomic(statePath(cwd), value);
 }
 
-export async function clearSessionState(cwd, pid = process.pid) {
+// Clear only our own state: the PID must match AND the random session token
+// must match (#14), so a second Clodity in the same cwd — or a PID reused by
+// the OS — cannot have its state removed by us.
+export async function clearSessionState(cwd, { pid = process.pid, token = null } = {}) {
   try {
     const current = JSON.parse(await readFile(statePath(cwd), "utf8"));
-    if (current.supervisorPid === pid) await rm(statePath(cwd));
+    const tokenMatches = !current.sessionToken || current.sessionToken === token;
+    if (current.supervisorPid === pid && tokenMatches) await rm(statePath(cwd));
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
