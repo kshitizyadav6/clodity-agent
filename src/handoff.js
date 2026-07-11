@@ -1,77 +1,64 @@
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gitSnapshot, renderGitState } from "./git.js";
-import { sanitize } from "./journal.js";
-
-export async function gitSnapshotWithMtimes(cwd) {
-  const snapshot = await gitSnapshot(cwd);
-  const mtimes = {};
-  await Promise.all(snapshot.entries.map(async (entry) => {
-    try {
-      mtimes[entry.name] = (await stat(join(cwd, entry.name))).mtimeMs;
-    } catch {
-      mtimes[entry.name] = null;
-    }
-  }));
-  return { ...snapshot, mtimes };
-}
-
-function modifiedDuringSession(before, after) {
-  if (!after || after.state === "unknown") return [];
-  const beforeKeys = new Set((before?.entries || []).map((entry) => `${entry.xy} ${entry.name}`));
-  const changed = new Set();
-  for (const entry of after.entries) {
-    if (!beforeKeys.has(`${entry.xy} ${entry.name}`)
-      || before?.mtimes?.[entry.name] !== after.mtimes[entry.name]) {
-      changed.add(entry.name);
-    }
-  }
-  return [...changed].sort();
-}
+import { readJournal, sanitize } from "./journal.js";
 
 function indented(lines, emptyText = "(none)") {
   const value = Array.isArray(lines) ? lines.join("\n") : lines;
   return (value || emptyText).split("\n").map((line) => `    ${line}`).join("\n");
 }
 
-export async function writeHandoff({
-  cwd,
-  fromProvider,
-  toProvider,
-  originalTask,
-  taskWasGuessed,
-  transcriptLines,
-  gitBefore,
-}) {
-  const gitAfter = await gitSnapshotWithMtimes(cwd);
-  const changedFiles = modifiedDuringSession(gitBefore, gitAfter);
-  const taskLabel = taskWasGuessed ? "Best-guess first typed line" : "Original task";
+// The handoff is a view over the journal (4.1): worklog tail first (intent),
+// then observed events, the final git tri-state, and pointers to the full
+// transcript and the provider's own session log. Nothing else is gathered
+// live at switch time.
+export async function renderHandoff({ cwd, toProvider = null }) {
+  const journal = await readJournal(cwd);
+  const git = await gitSnapshot(cwd);
+  const state = journal.state || {};
+  const taskLabel = state.taskSource === "first-line"
+    ? "Best-guess first typed line"
+    : "Original task";
+  const pointers = [
+    `full transcript: ${journal.transcriptPath}`,
+    state.nativeSessionLog ? `native session log: ${state.nativeSessionLog}` : null,
+  ].filter(Boolean);
   const content = [
     "# Clodity handoff",
     "",
-    `Work came from ${fromProvider}. The user requested a switch to ${toProvider}.`,
+    toProvider
+      ? `Work came from ${state.provider || "an unknown provider"}. The user requested a switch to ${toProvider}.`
+      : `Work came from ${state.provider || "an unknown provider"}. Rendered on demand.`,
     "",
     `## ${taskLabel}`,
     "",
-    indented(originalTask, "(not captured)"),
+    indented(state.task, "(not captured)"),
     "",
-    "## Last 150 transcript lines",
+    "## Worklog (agent intent, last 30 lines)",
     "",
-    indented(transcriptLines),
+    indented(journal.worklog),
+    "",
+    "## Events (observed changes)",
+    "",
+    indented(journal.events),
     "",
     "## Git state",
     "",
-    indented(renderGitState(gitAfter)),
+    indented(renderGitState(git)),
     "",
-    "## Files modified during this session",
+    "## Pointers",
     "",
-    indented(changedFiles),
+    indented(pointers),
     "",
   ].join("\n");
+  return sanitize(content);
+}
 
+export async function writeHandoff({ cwd, toProvider = null }) {
+  const content = await renderHandoff({ cwd, toProvider });
   const directory = join(cwd, ".clodity");
   const path = join(directory, "handoff.md");
   await mkdir(directory, { recursive: true });
-  await writeFile(path, sanitize(content), { mode: 0o600 });
+  await writeFile(path, content, { mode: 0o600 });
   return path;
 }

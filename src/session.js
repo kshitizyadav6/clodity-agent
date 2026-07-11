@@ -108,7 +108,12 @@ export async function runSession({
       providerId: item.id,
       label: `Switch to ${item.displayName} and make it default`,
     })),
-    { type: "restart", label: `Restart ${provider.displayName}` },
+    // After a crash with real session activity, restarting can carry the
+    // journal along (4.2); with nothing in the journal a plain restart is
+    // the honest offer.
+    ...(!childAlive && journal?.state?.activity > 0
+      ? [{ type: "restart-with-handoff", label: `Restart ${provider.displayName} with handoff` }]
+      : [{ type: "restart", label: `Restart ${provider.displayName}` }]),
     { type: "status", label: "Show status" },
     ...(!childAlive ? [] : [{ type: "return", label: "Return to session" }]),
     { type: "quit", label: "Quit Clodity" },

@@ -7,9 +7,9 @@ import {
   rollcall,
   rollcallHints,
 } from "./rollcall.js";
-import { gitSnapshotWithMtimes, writeHandoff } from "./handoff.js";
+import { renderHandoff, writeHandoff } from "./handoff.js";
 import { installInstructionBlock, removeInstructionBlock } from "./instructions.js";
-import { Journal } from "./journal.js";
+import { Journal, readJournal } from "./journal.js";
 import { readProjectStatus } from "./project-state.js";
 import { fileExists } from "./process-utils.js";
 import { runSession } from "./session.js";
@@ -30,9 +30,19 @@ export function usage() {
     "  clodity-agent                 Start the default provider",
     "  clodity-agent \"task\"          Start with an initial task",
     "  clodity-agent use <provider>  Set the default provider",
-    "  clodity-agent doctor          Show provider rollcall",
+    "  clodity-agent doctor          Show provider rollcall (--refresh bypasses the cache)",
     "  clodity-agent status          Show current session and last handoff",
+    "  clodity-agent handoff         Render a handoff from the journal on demand",
   ].join("\n");
+}
+
+async function showHandoff(cwd) {
+  const journal = await readJournal(cwd);
+  if (!journal.state) {
+    console.log("No journal in this project yet; nothing to hand off.");
+    return;
+  }
+  console.log(await renderHandoff({ cwd }));
 }
 
 async function doctor({ refresh = false } = {}) {
@@ -150,7 +160,6 @@ async function start(initialTask, cwd) {
     };
     const unregisterScope = onTeardown(endScope);
 
-    const gitBefore = await gitSnapshotWithMtimes(cwd);
     const result = await runSession({
       provider,
       status: currentStatus,
@@ -171,31 +180,34 @@ async function start(initialTask, cwd) {
       await endScope();
       return;
     }
-    if (result.action.type === "restart") {
+    if (result.action.type === "restart" || result.action.type === "restart-with-handoff") {
       journal.event("session · restart requested");
+      const withHandoff = result.action.type === "restart-with-handoff";
       await endScope();
-      console.log(`\r\nRestarting ${provider.displayName}\r\n${hotkeyLine}`);
-      prompt = null;
+      if (withHandoff) await writeHandoff({ cwd, toProvider: provider.displayName });
+      console.log(`\r\nRestarting ${provider.displayName}${withHandoff ? " with handoff" : ""}\r\n${hotkeyLine}`);
+      prompt = withHandoff ? TAKEOVER_PROMPT : null;
       continue;
     }
     if (result.action.type === "switch") {
       const nextStatus = statuses.find((item) => item.id === result.action.providerId);
       const nextProvider = getProvider(result.action.providerId);
       journal.event(`session · switch requested to ${nextProvider.id}`);
+      // Clean switch is a no-op (4.2): with no session activity there is no
+      // handoff, no takeover prompt — the next provider starts bare.
+      const hadActivity = journal.state.activity > 0;
       await endScope();
-      await writeHandoff({
-        cwd,
-        fromProvider: provider.displayName,
-        toProvider: nextProvider.displayName,
-        originalTask,
-        taskWasGuessed,
-        transcriptLines: result.transcriptLines,
-        gitBefore,
-      });
+      if (hadActivity) await writeHandoff({ cwd, toProvider: nextProvider.displayName });
       config = await setDefaultProvider(nextProvider.id);
-      console.log(`\r\nSwitched from ${provider.displayName} to ${nextProvider.displayName}; handoff written.\r\n${hotkeyLine}`);
+      console.log(hadActivity
+        ? `\r\nSwitched from ${provider.displayName} to ${nextProvider.displayName}; handoff written.`
+        : `\r\nSwitched from ${provider.displayName} to ${nextProvider.displayName}; nothing happened yet, starting fresh.`);
+      if (taskWasGuessed && originalTask) {
+        console.log(`task (best guess): ${JSON.stringify(originalTask)} · edit .clodity/journal/state.json to correct`);
+      }
+      console.log(hotkeyLine);
       currentStatus = nextStatus;
-      prompt = TAKEOVER_PROMPT;
+      prompt = hadActivity ? TAKEOVER_PROMPT : null;
     }
   }
 }
@@ -208,6 +220,7 @@ export async function run(argv = process.argv.slice(2), cwd = process.cwd()) {
   }
   if (command === "doctor") return doctor({ refresh: rest.includes("--refresh") });
   if (command === "status") return showStatus(cwd);
+  if (command === "handoff") return showHandoff(cwd);
   if (command === "use") {
     if (rest.length !== 1) throw new Error("Usage: clodity-agent use <provider>");
     return useProvider(rest[0]);
