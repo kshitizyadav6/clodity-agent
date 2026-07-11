@@ -8,6 +8,10 @@ test("provider launch arguments preserve interactive mode", () => {
   assert.deepEqual(getProvider("codex").launchArgs("fix it"), ["fix it"]);
   assert.deepEqual(getProvider("cursor-agent").launchArgs("fix it"), ["fix it"]);
   assert.deepEqual(getProvider("agy").launchArgs("fix it"), ["--prompt-interactive", "fix it"]);
+  // Grok Build's -p flag is headless mode; the interactive initial prompt
+  // is positional and must never launch with no args mistaken for -p.
+  assert.deepEqual(getProvider("grok").launchArgs("fix it"), ["fix it"]);
+  assert.deepEqual(getProvider("grok").launchArgs(null), []);
 });
 
 test("default resolution uses configured fallback without changing the default", () => {

@@ -26,7 +26,7 @@ clodity-agent logs              # tail the last session log
 clodity-agent --version
 ```
 
-The default provider order is Claude Code, Codex, Antigravity, then Cursor Agent. If the configured default is unavailable, Clodity temporarily uses the first usable fallback without changing the saved default; `status` shows both the stored default and what would actually launch. Choosing a provider from the switch menu makes that provider the new default.
+The default provider order is Claude Code, Codex, Antigravity, Cursor Agent, then Grok Build. If the configured default is unavailable, Clodity temporarily uses the first usable fallback without changing the saved default; `status` shows both the stored default and what would actually launch. Choosing a provider from the switch menu makes that provider the new default.
 
 Every session start prints one line — `clodity · Ctrl+] for menu` — so the escape hatch is never a secret.
 
@@ -40,6 +40,7 @@ Provider behavior lives in one adapter per CLI under `src/providers/`.
 | Codex | `codex` | positional prompt | `AGENTS.md` |
 | Antigravity | `agy` | `--prompt-interactive` | `AGENTS.md` |
 | Cursor Agent | `cursor-agent` | positional prompt | `AGENTS.md` |
+| Grok Build | `grok` | positional prompt | `AGENTS.md` |
 
 Install and authentication results are cached briefly in `~/.config/clodity/cache.json`. Credential files and offline status commands are used where available; an `unverified` result remains launchable so keychain-backed installations are not incorrectly rejected. `doctor` prints a fix line for every provider that is missing or logged out.
 
@@ -86,7 +87,7 @@ User configuration is stored at `~/.config/clodity/config.json`:
 ```json
 {
   "defaultProvider": "claude",
-  "fallbackOrder": ["claude", "codex", "agy", "cursor-agent"],
+  "fallbackOrder": ["claude", "codex", "agy", "cursor-agent", "grok"],
   "escapeKey": "ctrl+]",
   "logTranscripts": false
 }
