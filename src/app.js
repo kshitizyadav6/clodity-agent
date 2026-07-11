@@ -5,6 +5,7 @@ import {
   readJson,
   recordDefaultSkip,
   setDefaultProvider,
+  writeJsonAtomic,
 } from "./config.js";
 import { getProvider, providers } from "./providers/index.js";
 import {
@@ -21,8 +22,16 @@ import { Journal, readJournal } from "./journal.js";
 import { needsFirstRun, onboard } from "./onboard.js";
 import { readProjectStatus } from "./project-state.js";
 import { fileExists, newestFile } from "./process-utils.js";
+import {
+  archiveJournal,
+  clearStaleSession,
+  detectInterruptedSession,
+  promptRecovery,
+  timeAgo,
+} from "./recovery.js";
 import { runSession } from "./session.js";
 import { style } from "./style.js";
+import { rm } from "node:fs/promises";
 import { onTeardown } from "./teardown.js";
 import { startWatcher } from "./watcher.js";
 import { readFile } from "node:fs/promises";
@@ -42,20 +51,12 @@ function sessionChanges(state) {
   return (state.edits || 0) + (state.worklogLines || 0);
 }
 
-export function timeAgo(sinceMs) {
-  const minutes = Math.round(sinceMs / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.round(hours / 24)}d ago`;
-}
-
 export function usage() {
   return [
     "Usage:",
     "  clodity-agent                 Start the default provider",
     "  clodity-agent \"task\"          Start with an initial task",
+    "  clodity-agent --fresh         Start clean, skipping the recovery prompt",
     "  clodity-agent use <provider>  Set the default provider",
     "  clodity-agent doctor          Show provider rollcall (--refresh bypasses the cache)",
     "  clodity-agent status          Show current session and last handoff",
@@ -158,6 +159,13 @@ async function showStatus(cwd) {
   console.log(project.handoff
     ? `  handoff: ${project.handoff.path} · ${timeAgo(Date.now() - Date.parse(project.handoff.modifiedAt))}`
     : `  handoff: ${style.dim("none")}`);
+  // A silently archived journal is mentioned exactly once (§5.3).
+  const noticePath = join(cwd, ".clodity", "archive-notice.json");
+  const notice = await readJson(noticePath, null);
+  if (notice) {
+    console.log(style.dim(`  archived an interrupted journal · ${notice.path}`));
+    await rm(noticePath, { force: true });
+  }
   if (config.logTranscripts) {
     const inRepo = await fileExists(join(cwd, ".git"));
     const gitignore = await readFile(join(cwd, ".gitignore"), "utf8").catch(() => "");
@@ -167,7 +175,7 @@ async function showStatus(cwd) {
   }
 }
 
-async function start(initialTask, cwd) {
+async function start(initialTask, cwd, { fresh = false } = {}) {
   let config;
   if (await needsFirstRun()) {
     // The only time Clodity takes the foreground (§3). A null return means
@@ -180,6 +188,36 @@ async function start(initialTask, cwd) {
   } else {
     config = await loadConfig();
   }
+
+  // §5: deal with an interrupted session before anything launches.
+  let resumeRequested = false;
+  let resumeState = null;
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stdin.setRawMode);
+  const detection = await detectInterruptedSession(cwd);
+  if (detection.kind === "idle") {
+    // Crashed but idle: nothing worth recovering, just clean up.
+    await clearStaleSession(detection.sessionPath);
+  } else if (detection.kind === "expired") {
+    // Older than the window: archive silently, mention it once in status.
+    const archived = await archiveJournal(cwd);
+    await clearStaleSession(detection.sessionPath);
+    await writeJsonAtomic(join(cwd, ".clodity", "archive-notice.json"), {
+      path: archived,
+      at: new Date().toISOString(),
+    });
+  } else if (detection.kind === "interrupted") {
+    const choice = fresh || !interactive
+      ? "fresh"
+      : await promptRecovery(cwd, detection);
+    if (choice === "resume") {
+      resumeRequested = true;
+      resumeState = detection.state;
+    } else {
+      await archiveJournal(cwd);
+    }
+    await clearStaleSession(detection.sessionPath);
+  }
+
   let statuses = await rollcall(providers);
   const resolution = resolveProvider(config, statuses);
   if (!resolution.status) {
@@ -216,6 +254,18 @@ async function start(initialTask, cwd) {
   let prompt = initialTask || null;
   let originalTask = initialTask || null;
   let taskWasGuessed = false;
+
+  if (resumeRequested) {
+    // Render the handoff from the dead session's journal before the new
+    // session's open() resets the state, and carry the old task forward.
+    await writeHandoff({ cwd, toProvider: currentStatus.displayName, resumed: true });
+    prompt = TAKEOVER_PROMPT;
+    if (!originalTask && resumeState?.task) {
+      originalTask = resumeState.task;
+      taskWasGuessed = resumeState.taskSource === "first-line";
+    }
+    console.log(style.line(`resuming with handoff · ${currentStatus.id}`));
+  }
 
   while (currentStatus) {
     const provider = getProvider(currentStatus.id);
@@ -336,5 +386,8 @@ export async function run(argv = process.argv.slice(2), cwd = process.cwd()) {
     if (rest.length !== 1) throw new Error("Usage: clodity-agent use <provider>");
     return useProvider(rest[0]);
   }
-  return start(argv.length ? argv.join(" ") : null, cwd);
+  // --fresh bypasses the recovery prompt for scripts and impatient humans.
+  const sessionArgs = argv.filter((arg) => arg !== "--fresh");
+  const fresh = sessionArgs.length !== argv.length;
+  return start(sessionArgs.length ? sessionArgs.join(" ") : null, cwd, { fresh });
 }

@@ -12,7 +12,7 @@ function indented(lines, emptyText = "(none)") {
 // then observed events, the final git tri-state, and pointers to the full
 // transcript and the provider's own session log. Nothing else is gathered
 // live at switch time.
-export async function renderHandoff({ cwd, toProvider = null }) {
+export async function renderHandoff({ cwd, toProvider = null, resumed = false }) {
   const journal = await readJournal(cwd);
   const git = await gitSnapshot(cwd);
   const state = journal.state || {};
@@ -26,9 +26,11 @@ export async function renderHandoff({ cwd, toProvider = null }) {
   const content = [
     "# Clodity handoff",
     "",
-    toProvider
-      ? `Work came from ${state.provider || "an unknown provider"}. The user requested a switch to ${toProvider}.`
-      : `Work came from ${state.provider || "an unknown provider"}. Rendered on demand.`,
+    resumed
+      ? `Work came from ${state.provider || "an unknown provider"}. The session was interrupted; ${toProvider || "the next agent"} resumes it.`
+      : toProvider
+        ? `Work came from ${state.provider || "an unknown provider"}. The user requested a switch to ${toProvider}.`
+        : `Work came from ${state.provider || "an unknown provider"}. Rendered on demand.`,
     "",
     `## ${taskLabel}`,
     "",
@@ -54,8 +56,8 @@ export async function renderHandoff({ cwd, toProvider = null }) {
   return sanitize(content);
 }
 
-export async function writeHandoff({ cwd, toProvider = null }) {
-  const content = await renderHandoff({ cwd, toProvider });
+export async function writeHandoff({ cwd, toProvider = null, resumed = false }) {
+  const content = await renderHandoff({ cwd, toProvider, resumed });
   const directory = join(cwd, ".clodity");
   const path = join(directory, "handoff.md");
   await mkdir(directory, { recursive: true });
