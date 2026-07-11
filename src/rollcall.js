@@ -47,19 +47,38 @@ export async function rollcall(providers, { force = false, now = Date.now() } = 
   return statuses;
 }
 
+// Login state is a first-class signal (v0.2 §2.1): ready is installed and
+// authed, unverified is installed with unknown auth, blocked is a confirmed
+// logout, missing is not installed.
+export function classify(status) {
+  if (!status?.installed) return "missing";
+  if (status.authStatus === "authenticated") return "ready";
+  if (status.authStatus === "not-authenticated") return "blocked";
+  return "unverified";
+}
+
+// Pick order: the default if ready or unverified; else the first ready in
+// fallbackOrder; else the first unverified. A blocked default is skipped
+// even though it is installed — a logged-in second choice beats a
+// logged-out default.
 export function resolveProvider(config, statuses) {
   const byId = new Map(statuses.map((status) => [status.id, status]));
   const preferred = byId.get(config.defaultProvider);
-  if (preferred?.usable) return { status: preferred, fellBackFrom: null };
-
-  for (const id of config.fallbackOrder) {
-    if (id === config.defaultProvider) continue; // Already checked above (#10).
-    const candidate = byId.get(id);
-    if (candidate?.usable) {
-      return { status: candidate, fellBackFrom: config.defaultProvider };
+  const preferredTier = classify(preferred);
+  if (preferredTier === "ready" || preferredTier === "unverified") {
+    return { status: preferred, fellBackFrom: null, reason: null };
+  }
+  const reason = preferredTier === "blocked" ? "logged out" : "not installed";
+  for (const tier of ["ready", "unverified"]) {
+    for (const id of config.fallbackOrder) {
+      if (id === config.defaultProvider) continue; // Already checked above (#10).
+      const candidate = byId.get(id);
+      if (classify(candidate) === tier) {
+        return { status: candidate, fellBackFrom: config.defaultProvider, reason };
+      }
     }
   }
-  return { status: null, fellBackFrom: null };
+  return { status: null, fellBackFrom: null, reason: null };
 }
 
 function cell(value, width) {

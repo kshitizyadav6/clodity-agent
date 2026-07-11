@@ -1,7 +1,15 @@
-import { cachePath, loadConfig, readJson, setDefaultProvider } from "./config.js";
+import {
+  cachePath,
+  clearDefaultSkips,
+  loadConfig,
+  readJson,
+  recordDefaultSkip,
+  setDefaultProvider,
+} from "./config.js";
 import { getProvider, providers } from "./providers/index.js";
 import {
   CACHE_TTL_MS,
+  classify,
   formatRollcall,
   resolveProvider,
   rollcall,
@@ -146,12 +154,23 @@ async function start(initialTask, cwd) {
   }
   const hotkeyLine = `clodity · ${prettyKey(config.escapeKey)} for menu`;
   if (resolution.fellBackFrom) {
-    // Delay past the child's initial paint so the lines are not swallowed.
-    const fallbackLine = `${resolution.fellBackFrom} not found or unavailable, starting ${resolution.status.id}`;
+    // Tell the user, then offer to adapt (§2.2) — never change the default
+    // silently. Delay past the child's initial paint so the lines are not
+    // swallowed.
+    const skip = await recordDefaultSkip(resolution.status.id);
+    const chosenNote = classify(resolution.status) === "ready" ? "logged in" : "unverified";
+    const lines = [
+      `${resolution.fellBackFrom} is ${resolution.reason} · starting ${resolution.status.id} (${chosenNote})`,
+    ];
+    if (skip.count >= 3) {
+      lines.push(`${resolution.status.id} has covered your last ${skip.count} sessions · make it default: clodity-agent use ${resolution.status.id}`);
+    }
+    lines.push(hotkeyLine);
     setTimeout(() => {
-      process.stderr.write(`\r\n${fallbackLine}\r\n${hotkeyLine}\r\n`);
+      process.stderr.write(`\r\n${lines.join("\r\n")}\r\n`);
     }, 300).unref();
   } else {
+    await clearDefaultSkips();
     console.log(hotkeyLine);
   }
 

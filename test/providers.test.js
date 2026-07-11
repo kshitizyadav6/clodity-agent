@@ -14,18 +14,45 @@ test("provider launch arguments preserve interactive mode", () => {
   assert.deepEqual(getProvider("grok").launchArgs(null), []);
 });
 
-test("default resolution uses configured fallback without changing the default", () => {
+test("a blocked default is skipped for a ready fallback, default unchanged", () => {
   const config = {
     defaultProvider: "claude",
     fallbackOrder: ["claude", "codex", "agy", "cursor-agent"],
   };
   const statuses = [
-    { id: "claude", usable: false },
-    { id: "codex", usable: true },
-    { id: "agy", usable: true },
+    { id: "claude", installed: true, authStatus: "not-authenticated" },
+    { id: "codex", installed: true, authStatus: "authenticated" },
+    { id: "agy", installed: true, authStatus: "unverified" },
   ];
   const result = resolveProvider(config, statuses);
   assert.equal(result.status.id, "codex");
   assert.equal(result.fellBackFrom, "claude");
+  assert.equal(result.reason, "logged out");
   assert.equal(config.defaultProvider, "claude");
+});
+
+test("ready providers beat unverified ones across the whole chain", () => {
+  const config = {
+    defaultProvider: "claude",
+    fallbackOrder: ["claude", "agy", "codex"],
+  };
+  const statuses = [
+    { id: "claude", installed: false },
+    { id: "agy", installed: true, authStatus: "unverified" },
+    { id: "codex", installed: true, authStatus: "authenticated" },
+  ];
+  const result = resolveProvider(config, statuses);
+  assert.equal(result.status.id, "codex", "ready later in the chain wins over earlier unverified");
+  assert.equal(result.reason, "not installed");
+});
+
+test("an unverified default is trusted and never skipped", () => {
+  const config = { defaultProvider: "claude", fallbackOrder: ["claude", "codex"] };
+  const statuses = [
+    { id: "claude", installed: true, authStatus: "unverified" },
+    { id: "codex", installed: true, authStatus: "authenticated" },
+  ];
+  const result = resolveProvider(config, statuses);
+  assert.equal(result.status.id, "claude");
+  assert.equal(result.fellBackFrom, null);
 });

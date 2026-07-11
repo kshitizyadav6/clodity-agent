@@ -7,7 +7,7 @@ import { TranscriptBuffer, FirstLineCapture } from "./transcript.js";
 import { clearSessionState, writeSessionState } from "./project-state.js";
 import { ensurePtyHelperExecutable } from "./pty-setup.js";
 import { providers } from "./providers/index.js";
-import { rollcall } from "./rollcall.js";
+import { classify, rollcall } from "./rollcall.js";
 import { onTeardown } from "./teardown.js";
 
 const ALT_ON = "\u001b[?1049h\u001b[2J\u001b[H\u001b[?25l";
@@ -105,12 +105,21 @@ export async function runSession({
     });
   }
 
-  let switchStatuses = statuses.filter((item) => item.usable && item.id !== provider.id);
+  // Ready providers first, unverified next, blocked last (§2.3). Blocked
+  // ones stay selectable — the user may know better than a stale cache —
+  // but carry a logged-out tag and a confirm warning.
+  const TIER_RANK = { ready: 0, unverified: 1, blocked: 2 };
+  const orderSwitchTargets = (list) => list
+    .filter((item) => item.installed && item.id !== provider.id)
+    .map((item) => ({ ...item, tier: classify(item) }))
+    .sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
+  let switchStatuses = orderSwitchTargets(statuses);
   const menuItems = () => [
     ...switchStatuses.map((item) => ({
       type: "switch",
       providerId: item.id,
-      label: `Switch to ${item.displayName} and make it default`,
+      tier: item.tier,
+      label: `Switch to ${item.displayName} and make it default${item.tier === "blocked" ? " · logged out" : ""}`,
     })),
     // After a crash with real session activity, restarting can carry the
     // journal along (4.2); with nothing in the journal a plain restart is
@@ -161,10 +170,14 @@ export async function runSession({
   }
 
   function drawConfirm() {
+    const warning = confirmItem.tier === "blocked"
+      ? "  this provider looks logged out · the cache may be stale\r\n"
+      : "";
     process.stdout.write([
       CLEAR_SCREEN,
       "Clodity · confirm\r\n\r\n",
       `  ${confirmItem.label}\r\n`,
+      warning,
       "\r\n  Enter to confirm · Esc to cancel",
     ].join(""));
   }
@@ -184,7 +197,7 @@ export async function runSession({
     // the menu is still open when the result lands.
     rollcall(providers).then((fresh) => {
       if (!menuOpen) return;
-      switchStatuses = fresh.filter((item) => item.usable && item.id !== provider.id);
+      switchStatuses = orderSwitchTargets(fresh);
       if (menuView === "list") drawMenu();
     }).catch(() => { /* Menu keeps its snapshot on a failed refresh. */ });
   }

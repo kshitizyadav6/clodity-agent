@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { loadConfig, setDefaultProvider } from "../src/config.js";
+import {
+  clearDefaultSkips,
+  loadConfig,
+  recordDefaultSkip,
+  setDefaultProvider,
+} from "../src/config.js";
 
 test("new providers are merged into a stored fallbackOrder without reordering", async () => {
   const directory = await mkdtemp(join(tmpdir(), "clodity-config-merge-"));
@@ -15,6 +20,32 @@ test("new providers are merged into a stored fallbackOrder without reordering", 
     await saveConfig({ defaultProvider: "codex", fallbackOrder: ["codex", "claude"] });
     const config = await loadConfig();
     assert.deepEqual(config.fallbackOrder, ["codex", "claude", "agy", "cursor-agent", "grok"]);
+  } finally {
+    if (previous === undefined) delete process.env.CLODITY_CONFIG_DIR;
+    else process.env.CLODITY_CONFIG_DIR = previous;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("default-skip counter accumulates, and use/reset clears it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "clodity-config-skips-"));
+  const previous = process.env.CLODITY_CONFIG_DIR;
+  process.env.CLODITY_CONFIG_DIR = directory;
+  try {
+    assert.equal((await recordDefaultSkip("codex")).count, 1);
+    assert.equal((await recordDefaultSkip("codex")).count, 2);
+    const third = await recordDefaultSkip("codex");
+    assert.equal(third.count, 3);
+    assert.equal(third.id, "claude");
+
+    // A successful default launch resets the counter.
+    await clearDefaultSkips();
+    assert.equal((await loadConfig()).skippedDefault, undefined);
+
+    // Changing the default also resets it.
+    await recordDefaultSkip("codex");
+    await setDefaultProvider("codex");
+    assert.equal((await loadConfig()).skippedDefault, undefined);
   } finally {
     if (previous === undefined) delete process.env.CLODITY_CONFIG_DIR;
     else process.env.CLODITY_CONFIG_DIR = previous;

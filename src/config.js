@@ -61,6 +61,26 @@ export async function saveConfig(config) {
 export async function setDefaultProvider(providerId) {
   const config = await loadConfig();
   config.defaultProvider = providerId;
+  delete config.skippedDefault;
   await saveConfig(config);
   return config;
+}
+
+// Consecutive skips of the same default (v0.2 §2.2). The counter resets when
+// the default launches successfully or the default changes.
+export async function recordDefaultSkip(chosenId) {
+  const config = await loadConfig();
+  const count = config.skippedDefault?.id === config.defaultProvider
+    ? config.skippedDefault.count + 1
+    : 1;
+  config.skippedDefault = { id: config.defaultProvider, count, coveredBy: chosenId };
+  await saveConfig(config);
+  return config.skippedDefault;
+}
+
+export async function clearDefaultSkips() {
+  const config = await loadConfig();
+  if (!config.skippedDefault) return;
+  delete config.skippedDefault;
+  await saveConfig(config);
 }
