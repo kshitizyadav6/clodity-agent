@@ -4,7 +4,8 @@
   "description": "A thin passthrough supervisor for coding-agent CLIs",
   "type": "module",
   "bin": {
-    "clodity-agent": "src/cli.js"
+    "clodity-agent": "src/cli.js",
+    "cly": "src/cli.js"
   },
   "scripts": {
     "postinstall": "node scripts/postinstall.js",

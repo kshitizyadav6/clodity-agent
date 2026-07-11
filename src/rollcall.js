@@ -1,13 +1,7 @@
 import { cachePath, readJson, writeJsonAtomic } from "./config.js";
+import { createStyle } from "./style.js";
 
 export const CACHE_TTL_MS = 30_000;
-
-const ESC = String.fromCharCode(27);
-const PAINT = {
-  good: (text) => `${ESC}[32m${text}${ESC}[39m`,
-  bad: (text) => `${ESC}[31m${text}${ESC}[39m`,
-  warn: (text) => `${ESC}[33m${text}${ESC}[39m`,
-};
 
 function cacheIsFresh(cache, now) {
   return cache?.checkedAt && now - cache.checkedAt < CACHE_TTL_MS;
@@ -85,17 +79,15 @@ function cell(value, width) {
   return String(value).padEnd(width);
 }
 
-function paintInstalled(text, color) {
-  if (!color) return text;
-  return text.trimEnd() === "yes" ? PAINT.good(text) : PAINT.bad(text);
+function paintInstalled(text, paint) {
+  return text.trimEnd() === "yes" ? paint.good(text) : paint.bad(text);
 }
 
-function paintAuth(text, color) {
-  if (!color) return text;
+function paintAuth(text, paint) {
   const value = text.trimEnd();
-  if (value === "authenticated") return PAINT.good(text);
-  if (value === "not-authenticated") return PAINT.bad(text);
-  if (value === "unverified") return PAINT.warn(text);
+  if (value === "authenticated") return paint.good(text);
+  if (value === "not-authenticated") return paint.bad(text);
+  if (value === "unverified") return paint.warn(text);
   return text;
 }
 
@@ -111,12 +103,13 @@ export function formatRollcall(statuses, { color = false } = {}) {
     header.length,
     ...rows.map((row) => String(row[index]).length),
   ));
+  const paint = createStyle(color);
   const renderRow = (row, isHeader) => row
     .map((value, index) => {
       const padded = cell(value, widths[index]);
       if (isHeader || !color) return padded;
-      if (index === 1) return paintInstalled(padded, color);
-      if (index === 3) return paintAuth(padded, color);
+      if (index === 1) return paintInstalled(padded, paint);
+      if (index === 3) return paintAuth(padded, paint);
       return padded;
     })
     .join("  ")

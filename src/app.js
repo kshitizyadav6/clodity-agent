@@ -21,6 +21,7 @@ import { Journal, readJournal } from "./journal.js";
 import { readProjectStatus } from "./project-state.js";
 import { fileExists, newestFile } from "./process-utils.js";
 import { runSession } from "./session.js";
+import { style } from "./style.js";
 import { onTeardown } from "./teardown.js";
 import { startWatcher } from "./watcher.js";
 import { readFile } from "node:fs/promises";
@@ -60,13 +61,12 @@ async function doctor({ refresh = false } = {}) {
   const ageMs = cache?.checkedAt ? Date.now() - cache.checkedAt : null;
   const statuses = await rollcall(providers, { force: refresh });
   const usedCache = !refresh && ageMs !== null && ageMs < CACHE_TTL_MS;
-  console.log(usedCache
-    ? `Rollcall (cached ${Math.round(ageMs / 1000)}s ago · --refresh to bypass)`
-    : "Rollcall (fresh check)");
-  const color = !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
-  console.log(formatRollcall(statuses, { color }));
+  console.log(style.line(usedCache
+    ? `rollcall · cached ${Math.round(ageMs / 1000)}s ago · --refresh to bypass`
+    : "rollcall · fresh check"));
+  console.log(formatRollcall(statuses, { color: style.enabled }));
   const hints = rollcallHints(statuses, getProvider);
-  if (hints.length) console.log(["", ...hints].join("\n"));
+  if (hints.length) console.log(["", ...hints.map((hint) => style.dim(hint))].join("\n"));
 }
 
 // Fuzzy provider matching for `use` (#13): exact id or display name first,
@@ -148,11 +148,11 @@ async function start(initialTask, cwd) {
     console.error(formatRollcall(statuses));
     const hints = rollcallHints(statuses, getProvider);
     if (hints.length) console.error(["", ...hints].join("\n"));
-    console.error("\nNo usable provider found. Install or log in to a supported CLI, then run `clodity-agent doctor`.");
+    console.error(`\n${style.line("no usable provider · install or log in to a supported CLI, then run clodity-agent doctor")}`);
     process.exitCode = 1;
     return;
   }
-  const hotkeyLine = `clodity · ${prettyKey(config.escapeKey)} for menu`;
+  const hotkeyLine = style.line(`clodity · ${prettyKey(config.escapeKey)} for menu`);
   if (resolution.fellBackFrom) {
     // Tell the user, then offer to adapt (§2.2) — never change the default
     // silently. Delay past the child's initial paint so the lines are not
@@ -160,10 +160,10 @@ async function start(initialTask, cwd) {
     const skip = await recordDefaultSkip(resolution.status.id);
     const chosenNote = classify(resolution.status) === "ready" ? "logged in" : "unverified";
     const lines = [
-      `${resolution.fellBackFrom} is ${resolution.reason} · starting ${resolution.status.id} (${chosenNote})`,
+      style.line(`${resolution.fellBackFrom} is ${resolution.reason} · starting ${resolution.status.id} (${chosenNote})`),
     ];
     if (skip.count >= 3) {
-      lines.push(`${resolution.status.id} has covered your last ${skip.count} sessions · make it default: clodity-agent use ${resolution.status.id}`);
+      lines.push(`  ${resolution.status.id} has covered your last ${skip.count} sessions · make it default: clodity-agent use ${resolution.status.id}`);
     }
     lines.push(hotkeyLine);
     setTimeout(() => {

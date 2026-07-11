@@ -1,6 +1,8 @@
 // Single teardown path. Every exit route — signals, fatal errors, normal quit —
 // runs the same registered cleanups exactly once, then resets the terminal.
 
+import { term } from "./style.js";
+
 const cleanups = new Set();
 let complete = false;
 
@@ -15,7 +17,7 @@ export function resetTerminal() {
   }
   if (process.stdout.isTTY) {
     // Harmless when not needed: show cursor, leave the alternate screen.
-    process.stdout.write("\u001b[?25h\u001b[?1049l");
+    process.stdout.write(term.RESET);
   }
 }
 

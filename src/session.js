@@ -8,11 +8,8 @@ import { clearSessionState, writeSessionState } from "./project-state.js";
 import { ensurePtyHelperExecutable } from "./pty-setup.js";
 import { providers } from "./providers/index.js";
 import { classify, rollcall } from "./rollcall.js";
+import { style, term } from "./style.js";
 import { onTeardown } from "./teardown.js";
-
-const ALT_ON = "\u001b[?1049h\u001b[2J\u001b[H\u001b[?25l";
-const ALT_OFF = "\u001b[?25h\u001b[?1049l";
-const CLEAR_SCREEN = "\u001b[2J\u001b[H";
 
 export function escapeByte(value) {
   const normalized = String(value).toLowerCase();
@@ -145,13 +142,16 @@ export async function runSession({
       : `code ${childExit?.exitCode ?? "unknown"}`;
     const size = `${process.stdout.columns || cols}×${process.stdout.rows || rows}`;
     const heading = childAlive
-      ? `Clodity · ${provider.displayName} · PID ${child.pid} · ${elapsed()} · ${size}`
-      : `Clodity · child exited with ${exitDescription}`;
+      ? `clodity · ${provider.displayName} · PID ${child.pid} · ${elapsed()} · ${size}`
+      : `clodity · child exited with ${exitDescription}`;
     const lines = [
-      "\u001b[2J\u001b[H",
-      `${heading}\r\n\r\n`,
-      ...items.map((item, index) => `${index === selection ? "›" : " "} ${item.label}\r\n`),
-      "\r\n  ↑/↓ move · Enter select",
+      term.CLEAR,
+      `${style.line(heading)}\r\n\r\n`,
+      ...items.map((item, index) => {
+        const label = item.tier === "blocked" ? style.dim(item.label) : item.label;
+        return `${index === selection ? style.accent("›") : " "} ${label}\r\n`;
+      }),
+      `\r\n${style.dim("  ↑/↓ move · Enter select")}`,
     ];
     process.stdout.write(lines.join(""));
   }
@@ -159,26 +159,26 @@ export async function runSession({
   function drawStatus() {
     menuView = "status";
     process.stdout.write([
-      "\u001b[2J\u001b[H",
-      `Clodity status\r\n\r\n`,
+      term.CLEAR,
+      `${style.line("clodity status")}\r\n\r\n`,
       `Provider: ${provider.displayName}\r\n`,
       `Child PID: ${child.pid}\r\n`,
       `Started: ${startedAt}\r\n`,
       `State: ${childAlive ? "running" : "exited"}\r\n`,
-      "\r\nPress any key to return",
+      `\r\n${style.dim("press any key to return")}`,
     ].join(""));
   }
 
   function drawConfirm() {
     const warning = confirmItem.tier === "blocked"
-      ? "  this provider looks logged out · the cache may be stale\r\n"
+      ? `${style.warn("  this provider looks logged out · the cache may be stale")}\r\n`
       : "";
     process.stdout.write([
-      CLEAR_SCREEN,
-      "Clodity · confirm\r\n\r\n",
+      term.CLEAR,
+      `${style.line("clodity · confirm")}\r\n\r\n`,
       `  ${confirmItem.label}\r\n`,
       warning,
-      "\r\n  Enter to confirm · Esc to cancel",
+      `\r\n${style.dim("  Enter to confirm · Esc to cancel")}`,
     ].join(""));
   }
 
@@ -191,7 +191,7 @@ export async function runSession({
     // first switch target.
     selection = childAlive ? 0 : switchStatuses.length;
     menuOwnsAltScreen = !childUsesAltScreen;
-    process.stdout.write(menuOwnsAltScreen ? ALT_ON : `${CLEAR_SCREEN}\u001b[?25l`);
+    process.stdout.write(menuOwnsAltScreen ? term.ALT_ON : `${term.CLEAR}${term.HIDE_CURSOR}`);
     drawMenu();
     // Refresh the switch targets from current rollcall data (#11); redraw if
     // the menu is still open when the result lands.
@@ -215,7 +215,7 @@ export async function runSession({
     menuOpen = false;
     menuView = "list";
     confirmItem = null;
-    process.stdout.write(menuOwnsAltScreen ? ALT_OFF : `\u001b[?25h${CLEAR_SCREEN}`);
+    process.stdout.write(menuOwnsAltScreen ? term.ALT_OFF : `${term.SHOW_CURSOR}${term.CLEAR}`);
     menuOwnsAltScreen = false;
     resizeWiggle();
   }
@@ -244,7 +244,7 @@ export async function runSession({
     if (menuView === "confirm") {
       // Only Enter fires the switch (#8); Esc and Ctrl+C cancel.
       if (input === "\r" || input === "\n") return requestStop(confirmItem);
-      if (input === "\u001b" || input === "\u0003") {
+      if (input === term.ESC_KEY || input === term.CTRL_C) {
         menuView = "list";
         confirmItem = null;
         drawMenu();
@@ -253,13 +253,13 @@ export async function runSession({
     }
     // Esc and Ctrl+C close the menu and never kill anything (1.2). With a
     // dead child there is no session to return to, so they are ignored.
-    if (input === "\u001b" || input === "\u0003") {
+    if (input === term.ESC_KEY || input === term.CTRL_C) {
       if (childAlive) closeMenu();
       return;
     }
     const items = menuItems();
-    if (input.includes("\u001b[A")) selection = (selection - 1 + items.length) % items.length;
-    else if (input.includes("\u001b[B")) selection = (selection + 1) % items.length;
+    if (input.includes(term.UP)) selection = (selection - 1 + items.length) % items.length;
+    else if (input.includes(term.DOWN)) selection = (selection + 1) % items.length;
     else if (input === "\r" || input === "\n") {
       const item = items[selection];
       if (item.type === "status") return drawStatus();
@@ -336,8 +336,8 @@ export async function runSession({
   // Attach output and exit handlers in the same tick as the spawn: an await
   // before these would drop whatever the child prints in its first moments.
   child.onData((data) => {
-    if (/\u001b\[\?(?:47|1047|1049)h/.test(data)) childUsesAltScreen = true;
-    if (/\u001b\[\?(?:47|1047|1049)l/.test(data)) childUsesAltScreen = false;
+    if (term.ALT_ENTER.test(data)) childUsesAltScreen = true;
+    if (term.ALT_LEAVE.test(data)) childUsesAltScreen = false;
     const completedLines = transcript.push(data);
     if (journal && completedLines.length) journal.transcript(completedLines);
     logStream?.write(data);
