@@ -41,6 +41,8 @@ test("menu confirms switches and Esc/Ctrl+C never kill the child", async (t) => 
     await chmod(join(bin, name), 0o755);
   }
 
+  await mkdir(join(root, "config"), { recursive: true });
+  await writeFile(join(root, "config", "config.json"), JSON.stringify({ defaultProvider: "claude" }));
   const cliPath = fileURLToPath(new URL("../src/cli.js", import.meta.url));
   let output = "";
   const out = () => output;

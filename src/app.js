@@ -18,6 +18,7 @@ import {
 import { renderHandoff, writeHandoff } from "./handoff.js";
 import { installInstructionBlock, removeInstructionBlock } from "./instructions.js";
 import { Journal, readJournal } from "./journal.js";
+import { needsFirstRun, onboard } from "./onboard.js";
 import { readProjectStatus } from "./project-state.js";
 import { fileExists, newestFile } from "./process-utils.js";
 import { runSession } from "./session.js";
@@ -43,6 +44,7 @@ export function usage() {
     "  clodity-agent status          Show current session and last handoff",
     "  clodity-agent handoff         Render a handoff from the journal on demand",
     "  clodity-agent logs            Tail the last session log",
+    "  clodity-agent onboard         Re-run the first-run setup",
     "  clodity-agent --version       Print the Clodity version",
   ].join("\n");
 }
@@ -141,7 +143,18 @@ async function showStatus(cwd) {
 }
 
 async function start(initialTask, cwd) {
-  let config = await loadConfig();
+  let config;
+  if (await needsFirstRun()) {
+    // The only time Clodity takes the foreground (§3). A null return means
+    // nothing is launchable yet; the next run re-enters first-run.
+    config = await onboard();
+    if (!config) {
+      process.exitCode = 1;
+      return;
+    }
+  } else {
+    config = await loadConfig();
+  }
   let statuses = await rollcall(providers);
   const resolution = resolveProvider(config, statuses);
   if (!resolution.status) {
@@ -274,6 +287,10 @@ export async function run(argv = process.argv.slice(2), cwd = process.cwd()) {
     return;
   }
   if (command === "logs") return showLogs(cwd);
+  if (command === "onboard") {
+    await onboard();
+    return;
+  }
   if (command === "doctor") return doctor({ refresh: rest.includes("--refresh") });
   if (command === "status") return showStatus(cwd);
   if (command === "handoff") return showHandoff(cwd);

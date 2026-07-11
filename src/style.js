@@ -39,6 +39,8 @@ export const term = {
   RESET: `${ESC}[?25h${ESC}[?1049l`,
   UP: `${ESC}[A`,
   DOWN: `${ESC}[B`,
+  up: (count) => `${ESC}[${count}A`,
+  ERASE_DOWN: `${ESC}[J`,
   ESC_KEY: ESC,
   CTRL_C: String.fromCharCode(3),
   ALT_ENTER: new RegExp(`${ESC}\\[\\?(?:47|1047|1049)h`),

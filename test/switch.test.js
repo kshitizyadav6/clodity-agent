@@ -41,6 +41,8 @@ async function launch(t) {
     await writeFile(join(bin, name), STUB);
     await chmod(join(bin, name), 0o755);
   }
+  await mkdir(join(root, "config"), { recursive: true });
+  await writeFile(join(root, "config", "config.json"), JSON.stringify({ defaultProvider: "claude" }));
   const cliPath = fileURLToPath(new URL("../src/cli.js", import.meta.url));
   let output = "";
   const term = pty.spawn("bash", ["-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(cliPath)}; echo CLODITY_EXITED`], {

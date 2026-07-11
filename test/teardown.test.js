@@ -49,6 +49,8 @@ test("SIGINT restores cooked terminal state and clears session state", async (t)
   await Promise.all([mkdir(bin), mkdir(home), mkdir(project)]);
   await writeFile(join(bin, "claude"), STUB);
   await chmod(join(bin, "claude"), 0o755);
+  await mkdir(join(root, "config"), { recursive: true });
+  await writeFile(join(root, "config", "config.json"), JSON.stringify({ defaultProvider: "claude" }));
 
   const cliPath = fileURLToPath(new URL("../src/cli.js", import.meta.url));
   const sessionStatePath = join(project, ".clodity", "session.json");
