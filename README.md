@@ -1,8 +1,8 @@
-# Clodity v0.1.1
+# Clodity v0.2
 
-Clodity is a thin passthrough supervisor for coding-agent CLIs. Running `clodity-agent` opens the configured provider's native interactive UI. Press `Ctrl+]` to open the menu: switch to another installed provider, restart the current one, inspect status, return, or quit.
+Clodity is a thin passthrough supervisor for coding-agent CLIs. Running `clodity-agent` (or the short alias `cly`) opens the configured provider's native interactive UI. Press `Ctrl+]` to open the menu: switch to another installed provider, restart the current one, inspect status, return, or quit.
 
-Clodity does not parse the child's UI or automatically detect rate limits. The user decides when to switch.
+Clodity does not parse the child's UI or automatically detect rate limits. The user decides when to switch. Clodity speaks only in its own moments — lowercase, one cyan accent, every line opened by the `◆` glyph — and never injects a byte into the child's stream while a session is live. `NO_COLOR` or a pipe degrades everything to plain text (see `VOICE.md`).
 
 ## Install
 
@@ -16,17 +16,25 @@ npm link
 Then run:
 
 ```sh
-clodity-agent
+clodity-agent                   # or: cly
 clodity-agent "implement the task"
+clodity-agent --fresh           # skip the recovery prompt, start clean
 clodity-agent doctor            # provider rollcall; --refresh bypasses the cache
 clodity-agent use codex         # fuzzy: `use cursor` resolves to cursor-agent
 clodity-agent status
 clodity-agent handoff           # render a handoff from the journal on demand
 clodity-agent logs              # tail the last session log
+clodity-agent onboard           # re-run the first-run setup
 clodity-agent --version
 ```
 
-The default provider order is Claude Code, Codex, Antigravity, Cursor Agent, then Grok Build. If the configured default is unavailable, Clodity temporarily uses the first usable fallback without changing the saved default; `status` shows both the stored default and what would actually launch. Choosing a provider from the switch menu makes that provider the new default.
+## First run
+
+With no config file, `clodity-agent` runs a sub-minute setup: the wordmark, a live rollcall whose rows appear as the parallel checks complete, an arrow-key picker preselecting the first ready provider, one screen teaching the `Ctrl+]` gesture, and then it launches the chosen provider — the tutorial is the product. With zero launchable providers it prints the fix commands and exits; the next run re-enters first-run. In a pipe it skips straight to sensible defaults and prints what was chosen.
+
+The default provider order is Claude Code, Codex, Antigravity, Cursor Agent, then Grok Build; newly shipped providers merge into a stored order at the end, never reordering what you set.
+
+Resolution is auth-aware: providers classify as ready (installed and logged in), unverified (installed, auth unknown), blocked (confirmed logged out), or missing. The default launches when ready or unverified; a blocked default is skipped for the first ready provider in the chain (then the first unverified) — a logged-in second choice beats a logged-out default. When that happens Clodity says so (`claude is logged out · starting codex (logged in)`), and after three consecutive skips it suggests `clodity-agent use codex` once per launch. The default never changes silently; `status` shows both the stored default and what would actually launch. In the menu, ready providers sort first and blocked ones are dimmed with a logged-out tag — still selectable, with a warning on the confirm step, since you may know better than a stale cache.
 
 Every session start prints one line — `clodity · Ctrl+] for menu` — so the escape hatch is never a secret.
 
@@ -70,11 +78,17 @@ On a confirmed switch Clodity:
 
 If nothing happened during the session — no worklog lines, no observed edits — the switch is a no-op: no handoff is written and the next provider starts bare, exactly as if you had started there.
 
+Every carried-over session shows its receipts, read from the journal: the takeover banner reports file changes, worklog entries, and session minutes plus the handoff path; a clean quit prints one summary line (suppressed when nothing happened); `status` is a one-line-each glance at the effective provider, the live session, and the last handoff's age.
+
 Git state in the handoff is tri-state (clean / dirty / unavailable); a timeout is reported as unavailable, never as a clean tree. Clodity never stages, commits, resets, or otherwise changes Git state.
 
 If the child exits or crashes independently, Clodity opens the menu with the exit code, defaulting to Restart — or "Restart with handoff" when the journal holds real activity. It never relaunches a provider automatically.
 
 Switching while the child is waiting on an approval prompt ends that pending action. Files remain untouched and the next agent receives the handoff, but it may repeat the interrupted step. This remains an accepted limitation.
+
+## Session recovery
+
+If a session dies without teardown — a crash, a lost SSH connection, `kill -9` — the next launch notices the dead supervisor PID and, when the journal holds activity from the last 24 hours, offers one block: `[r] resume with handoff · [f] fresh session · [v] view handoff` (plain Enter resumes). Resume renders the handoff from the journal at the moment of death and launches the default with the takeover prompt; fresh moves the journal aside to `.clodity/journal/archive/<ts>/`, never deleting it. Older interruptions archive silently and `status` mentions it once; crashed-but-idle sessions just get cleaned up; `clodity-agent --fresh` bypasses the prompt for scripts.
 
 ## Teardown guarantees
 
