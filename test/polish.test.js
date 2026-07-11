@@ -13,6 +13,8 @@ test("use fuzzy-matches ids and display names (#13)", () => {
   assert.equal(matchProvider("antigravity").provider.id, "agy");
   assert.equal(matchProvider("grok").provider.id, "grok");
   assert.equal(matchProvider("Grok Build").provider.id, "grok");
+  assert.equal(matchProvider("opencode").provider.id, "opencode");
+  assert.equal(matchProvider("copilot").provider.id, "copilot");
   // "claude" is exact even though it is a substring of nothing else;
   // a needle matching several providers resolves to none.
   assert.equal(matchProvider("claude").provider.id, "claude");

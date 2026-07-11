@@ -32,7 +32,7 @@ clodity-agent --version
 
 With no config file, `clodity-agent` runs a sub-minute setup: the wordmark, a live rollcall whose rows appear as the parallel checks complete, an arrow-key picker preselecting the first ready provider, one screen teaching the `Ctrl+]` gesture, and then it launches the chosen provider — the tutorial is the product. With zero launchable providers it prints the fix commands and exits; the next run re-enters first-run. In a pipe it skips straight to sensible defaults and prints what was chosen.
 
-The default provider order is Claude Code, Codex, Antigravity, Cursor Agent, then Grok Build; newly shipped providers merge into a stored order at the end, never reordering what you set.
+The default provider order is Claude Code, Codex, Antigravity, Cursor Agent, Grok Build, OpenCode, then Copilot CLI; newly shipped providers merge into a stored order at the end, never reordering what you set. OpenCode is provider-agnostic, so "logged in" means at least one model provider is usable (auth store, common API-key env vars, or a local endpoint) and it is never reported as logged out. Copilot CLI rides the GitHub credential chain (`copilot login`, token env vars, or `gh auth status` as the offline check); a login without a Copilot seat only surfaces at launch on current versions.
 
 Resolution is auth-aware: providers classify as ready (installed and logged in), unverified (installed, auth unknown), blocked (confirmed logged out), or missing. The default launches when ready or unverified; a blocked default is skipped for the first ready provider in the chain (then the first unverified) — a logged-in second choice beats a logged-out default. When that happens Clodity says so (`claude is logged out · starting codex (logged in)`), and after three consecutive skips it suggests `clodity-agent use codex` once per launch. The default never changes silently; `status` shows both the stored default and what would actually launch. In the menu, ready providers sort first and blocked ones are dimmed with a logged-out tag — still selectable, with a warning on the confirm step, since you may know better than a stale cache.
 
@@ -49,6 +49,8 @@ Provider behavior lives in one adapter per CLI under `src/providers/`.
 | Antigravity | `agy` | `--prompt-interactive` | `AGENTS.md` |
 | Cursor Agent | `cursor-agent` | positional prompt | `AGENTS.md` |
 | Grok Build | `grok` | positional prompt | `AGENTS.md` |
+| OpenCode | `opencode` | `--prompt` (positional is a project path) | `AGENTS.md` |
+| Copilot CLI | `copilot` | `--interactive` (`-p` is print mode) | `AGENTS.md` |
 
 Install and authentication results are cached briefly in `~/.config/clodity/cache.json`. Credential files and offline status commands are used where available; an `unverified` result remains launchable so keychain-backed installations are not incorrectly rejected. `doctor` prints a fix line for every provider that is missing or logged out.
 

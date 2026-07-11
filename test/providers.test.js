@@ -12,6 +12,9 @@ test("provider launch arguments preserve interactive mode", () => {
   // is positional and must never launch with no args mistaken for -p.
   assert.deepEqual(getProvider("grok").launchArgs("fix it"), ["fix it"]);
   assert.deepEqual(getProvider("grok").launchArgs(null), []);
+  // OpenCode's positional is a project path; Copilot's -p is print mode.
+  assert.deepEqual(getProvider("opencode").launchArgs("fix it"), ["--prompt", "fix it"]);
+  assert.deepEqual(getProvider("copilot").launchArgs("fix it"), ["--interactive", "fix it"]);
 });
 
 test("a blocked default is skipped for a ready fallback, default unchanged", () => {

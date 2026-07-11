@@ -19,7 +19,8 @@ test("new providers are merged into a stored fallbackOrder without reordering", 
     const { saveConfig } = await import("../src/config.js");
     await saveConfig({ defaultProvider: "codex", fallbackOrder: ["codex", "claude"] });
     const config = await loadConfig();
-    assert.deepEqual(config.fallbackOrder, ["codex", "claude", "agy", "cursor-agent", "grok"]);
+    assert.deepEqual(config.fallbackOrder,
+      ["codex", "claude", "agy", "cursor-agent", "grok", "opencode", "copilot"]);
   } finally {
     if (previous === undefined) delete process.env.CLODITY_CONFIG_DIR;
     else process.env.CLODITY_CONFIG_DIR = previous;

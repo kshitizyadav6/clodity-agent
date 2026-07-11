@@ -16,17 +16,26 @@ export function createProvider({
   interpretAuth = null,
   installHint = null,
   loginHint = null,
+  authHint = null,
   sessionLog = null,
   instructionFile = null,
   hooks = null,
+  // Adapters with non-standard install or auth semantics (OpenCode's
+  // provider-agnostic auth store, Copilot's interactive-binary guard) may
+  // replace the default detection wholesale.
+  detectInstall = null,
+  detectAuth = null,
   launchArgs = (initialPrompt) => initialPrompt ? [initialPrompt] : [],
 }) {
-  return {
+  const defaults = {
     id,
     displayName,
     binary,
     installHint,
     loginHint,
+    // Optional (status) => string for a doctor fix line more specific than
+    // the generic "not logged in" one.
+    authHint,
     // Optional capability (3.6): path to the provider's own live session
     // log. Pointer only — Clodity never copies or parses it.
     sessionLog,
@@ -67,4 +76,7 @@ export function createProvider({
       return launchArgs(initialPrompt);
     },
   };
+  if (detectInstall) defaults.detectInstall = detectInstall;
+  if (detectAuth) defaults.detectAuth = detectAuth;
+  return defaults;
 }

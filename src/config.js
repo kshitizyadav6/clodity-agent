@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 
 export const DEFAULT_CONFIG = Object.freeze({
   defaultProvider: "claude",
-  fallbackOrder: ["claude", "codex", "agy", "cursor-agent", "grok"],
+  fallbackOrder: ["claude", "codex", "agy", "cursor-agent", "grok", "opencode", "copilot"],
   escapeKey: "ctrl+]",
   logTranscripts: false,
 });

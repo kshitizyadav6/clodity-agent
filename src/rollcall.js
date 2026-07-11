@@ -125,8 +125,12 @@ export function rollcallHints(statuses, getProvider) {
     if (!provider) continue;
     if (!status.installed && provider.installHint) {
       hints.push(`${status.displayName}: not installed → ${provider.installHint}`);
-    } else if (status.installed && status.authStatus === "not-authenticated" && provider.loginHint) {
-      hints.push(`${status.displayName}: not logged in → ${provider.loginHint}`);
+    } else if (status.installed && status.authStatus === "not-authenticated") {
+      // An adapter may know something more specific than "not logged in"
+      // (e.g. a login without a Copilot seat).
+      const custom = provider.authHint?.(status);
+      if (custom) hints.push(`${status.displayName}: ${custom}`);
+      else if (provider.loginHint) hints.push(`${status.displayName}: not logged in → ${provider.loginHint}`);
     }
   }
   return hints;

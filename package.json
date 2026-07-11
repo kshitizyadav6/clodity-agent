@@ -1,6 +1,6 @@
 {
   "name": "clodity",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A thin passthrough supervisor for coding-agent CLIs",
   "type": "module",
   "bin": {
