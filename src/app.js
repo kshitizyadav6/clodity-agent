@@ -8,8 +8,14 @@ import {
   rollcallHints,
 } from "./rollcall.js";
 import { gitSnapshotWithMtimes, writeHandoff } from "./handoff.js";
+import { Journal } from "./journal.js";
 import { readProjectStatus } from "./project-state.js";
+import { fileExists } from "./process-utils.js";
 import { runSession } from "./session.js";
+import { onTeardown } from "./teardown.js";
+import { startWatcher } from "./watcher.js";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 const TAKEOVER_PROMPT = "You are taking over an in-progress task from another agent. Read .clodity/handoff.md first, then continue.";
 
@@ -75,6 +81,13 @@ async function showStatus(cwd) {
   console.log(project.handoff
     ? `Last handoff: ${project.handoff.path} (${project.handoff.modifiedAt})`
     : "Last handoff: none");
+  if (config.logTranscripts) {
+    const inRepo = await fileExists(join(cwd, ".git"));
+    const gitignore = await readFile(join(cwd, ".gitignore"), "utf8").catch(() => "");
+    if (inRepo && !/^\.clodity\/?\s*$/m.test(gitignore)) {
+      console.warn("Warning: logTranscripts is on and .clodity/ is not in this repo's .gitignore; transcripts may end up committed.");
+    }
+  }
 }
 
 async function start(initialTask, cwd) {
@@ -107,6 +120,25 @@ async function start(initialTask, cwd) {
 
   while (currentStatus) {
     const provider = getProvider(currentStatus.id);
+    const journal = new Journal(cwd);
+    const nativeSessionLog = provider.sessionLog
+      ? await Promise.resolve(provider.sessionLog(cwd)).catch(() => null)
+      : null;
+    await journal.open({
+      provider: provider.id,
+      task: originalTask,
+      taskSource: originalTask ? (taskWasGuessed ? "first-line" : "argument") : null,
+      nativeSessionLog,
+    });
+    journal.event(`session · started ${provider.id}`);
+    const watcher = startWatcher({ cwd, journal });
+    // If the session dies through a signal or a fatal error, teardown flushes
+    // and closes the journal; on the normal path we unregister and close here.
+    const stopJournalOnTeardown = onTeardown(async () => {
+      await watcher.close();
+      await journal.close();
+    });
+
     const gitBefore = await gitSnapshotWithMtimes(cwd);
     const result = await runSession({
       provider,
@@ -115,15 +147,25 @@ async function start(initialTask, cwd) {
       config,
       cwd,
       initialPrompt: prompt,
+      journal,
     });
+    stopJournalOnTeardown();
 
     if (!originalTask && result.firstTypedLine) {
       originalTask = result.firstTypedLine;
       taskWasGuessed = true;
+      journal.setTask(originalTask, "first-line");
     }
 
-    if (result.action.type === "quit") return;
+    if (result.action.type === "quit") {
+      await watcher.close();
+      await journal.close();
+      return;
+    }
     if (result.action.type === "restart") {
+      journal.event("session · restart requested");
+      await watcher.close();
+      await journal.close();
       console.log(`\r\nRestarting ${provider.displayName}\r\n${hotkeyLine}`);
       prompt = null;
       continue;
@@ -131,6 +173,9 @@ async function start(initialTask, cwd) {
     if (result.action.type === "switch") {
       const nextStatus = statuses.find((item) => item.id === result.action.providerId);
       const nextProvider = getProvider(result.action.providerId);
+      journal.event(`session · switch requested to ${nextProvider.id}`);
+      await watcher.close();
+      await journal.close();
       await writeHandoff({
         cwd,
         fromProvider: provider.displayName,

@@ -1,6 +1,7 @@
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gitSnapshot, renderGitState } from "./git.js";
+import { sanitize } from "./journal.js";
 
 export async function gitSnapshotWithMtimes(cwd) {
   const snapshot = await gitSnapshot(cwd);
@@ -71,6 +72,6 @@ export async function writeHandoff({
   const directory = join(cwd, ".clodity");
   const path = join(directory, "handoff.md");
   await mkdir(directory, { recursive: true });
-  await writeFile(path, content, { mode: 0o600 });
+  await writeFile(path, sanitize(content), { mode: 0o600 });
   return path;
 }

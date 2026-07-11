@@ -30,6 +30,7 @@ export async function runSession({
   config,
   cwd,
   initialPrompt,
+  journal = null,
 }) {
   if (!process.stdin.isTTY || !process.stdout.isTTY || !process.stdin.setRawMode) {
     throw new Error("Clodity sessions require an interactive terminal (TTY).");
@@ -302,7 +303,8 @@ export async function runSession({
   child.onData((data) => {
     if (/\u001b\[\?(?:47|1047|1049)h/.test(data)) childUsesAltScreen = true;
     if (/\u001b\[\?(?:47|1047|1049)l/.test(data)) childUsesAltScreen = false;
-    transcript.push(data);
+    const completedLines = transcript.push(data);
+    if (journal && completedLines.length) journal.transcript(completedLines);
     logStream?.write(data);
     if (!menuOpen) process.stdout.write(data);
   });
@@ -310,6 +312,9 @@ export async function runSession({
     childAlive = false;
     childExit = event;
     clearTimeout(stopTimer);
+    journal?.event(event.signal
+      ? `session · child exited with signal ${event.signal}`
+      : `session · child exited with code ${event.exitCode}`);
     if (pendingAction) finish(pendingAction);
     else if (!settled) openMenu();
   });

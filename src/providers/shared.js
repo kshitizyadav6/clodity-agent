@@ -16,6 +16,7 @@ export function createProvider({
   interpretAuth = null,
   installHint = null,
   loginHint = null,
+  sessionLog = null,
   launchArgs = (initialPrompt) => initialPrompt ? [initialPrompt] : [],
 }) {
   return {
@@ -24,6 +25,9 @@ export function createProvider({
     binary,
     installHint,
     loginHint,
+    // Optional capability (3.6): path to the provider's own live session
+    // log. Pointer only — Clodity never copies or parses it.
+    sessionLog,
 
     async detectInstall({ timeoutMs = VERSION_TIMEOUT_MS } = {}) {
       const path = await findExecutable(binary);

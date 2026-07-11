@@ -16,6 +16,7 @@ export class TranscriptBuffer {
     if (this.lines.length > this.limit) {
       this.lines.splice(0, this.lines.length - this.limit);
     }
+    return parts;
   }
 
   tail(count) {

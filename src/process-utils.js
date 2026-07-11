@@ -1,4 +1,4 @@
-import { access } from "node:fs/promises";
+import { access, readdir, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { spawn } from "node:child_process";
@@ -39,6 +39,36 @@ export async function findExecutable(binary, env = process.env) {
     }
   }
   return null;
+}
+
+// Most recently modified file with the given suffix, descending up to
+// `depth` directory levels. Returns null when nothing matches.
+export async function newestFile(directory, suffix, depth = 0) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  let best = null;
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (depth > 0) {
+        const nested = await newestFile(path, suffix, depth - 1);
+        if (nested && (!best || nested.mtimeMs > best.mtimeMs)) best = nested;
+      }
+      continue;
+    }
+    if (!entry.name.endsWith(suffix)) continue;
+    try {
+      const info = await stat(path);
+      if (!best || info.mtimeMs > best.mtimeMs) best = { path, mtimeMs: info.mtimeMs };
+    } catch {
+      // File vanished between readdir and stat.
+    }
+  }
+  return best;
 }
 
 export function runCapture(binary, args, { cwd, timeoutMs = 800 } = {}) {
