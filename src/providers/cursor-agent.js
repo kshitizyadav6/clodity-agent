@@ -7,6 +7,9 @@ export default createProvider({
   envKeys: ["CURSOR_API_KEY"],
   installHint: "curl https://cursor.com/install -fsS | bash",
   loginHint: "cursor-agent login",
+  // Cursor also reads AGENTS.md; revisit if a rules-directory location is
+  // preferred by the installed CLI version.
+  instructionFile: "AGENTS.md",
   authCommand: ["status"],
   interpretAuth(result) {
     const output = `${result.stdout || ""}${result.stderr || ""}`.toLowerCase();

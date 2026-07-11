@@ -8,6 +8,7 @@ import {
   rollcallHints,
 } from "./rollcall.js";
 import { gitSnapshotWithMtimes, writeHandoff } from "./handoff.js";
+import { installInstructionBlock, removeInstructionBlock } from "./instructions.js";
 import { Journal } from "./journal.js";
 import { readProjectStatus } from "./project-state.js";
 import { fileExists } from "./process-utils.js";
@@ -131,13 +132,23 @@ async function start(initialTask, cwd) {
       nativeSessionLog,
     });
     journal.event(`session · started ${provider.id}`);
+    // Instruction block and hooks go in before the watcher starts so our own
+    // writes are not recorded as session activity; both come out again when
+    // the session scope ends, on the normal path or through teardown.
+    const instructionMeta = await installInstructionBlock(cwd, provider).catch(() => null);
+    const hooksMeta = provider.hooks ? await provider.hooks.install(cwd).catch(() => null) : null;
     const watcher = startWatcher({ cwd, journal });
-    // If the session dies through a signal or a fatal error, teardown flushes
-    // and closes the journal; on the normal path we unregister and close here.
-    const stopJournalOnTeardown = onTeardown(async () => {
+    let scopeEnded = false;
+    const endScope = async () => {
+      if (scopeEnded) return;
+      scopeEnded = true;
       await watcher.close();
       await journal.close();
-    });
+      await removeInstructionBlock(instructionMeta).catch(() => {});
+      if (provider.hooks && hooksMeta) await provider.hooks.remove(cwd, hooksMeta).catch(() => {});
+      unregisterScope();
+    };
+    const unregisterScope = onTeardown(endScope);
 
     const gitBefore = await gitSnapshotWithMtimes(cwd);
     const result = await runSession({
@@ -149,7 +160,6 @@ async function start(initialTask, cwd) {
       initialPrompt: prompt,
       journal,
     });
-    stopJournalOnTeardown();
 
     if (!originalTask && result.firstTypedLine) {
       originalTask = result.firstTypedLine;
@@ -158,14 +168,12 @@ async function start(initialTask, cwd) {
     }
 
     if (result.action.type === "quit") {
-      await watcher.close();
-      await journal.close();
+      await endScope();
       return;
     }
     if (result.action.type === "restart") {
       journal.event("session · restart requested");
-      await watcher.close();
-      await journal.close();
+      await endScope();
       console.log(`\r\nRestarting ${provider.displayName}\r\n${hotkeyLine}`);
       prompt = null;
       continue;
@@ -174,8 +182,7 @@ async function start(initialTask, cwd) {
       const nextStatus = statuses.find((item) => item.id === result.action.providerId);
       const nextProvider = getProvider(result.action.providerId);
       journal.event(`session · switch requested to ${nextProvider.id}`);
-      await watcher.close();
-      await journal.close();
+      await endScope();
       await writeHandoff({
         cwd,
         fromProvider: provider.displayName,

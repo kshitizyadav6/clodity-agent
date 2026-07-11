@@ -12,6 +12,7 @@ export default createProvider({
     const best = await newestFile(join(homedir(), ".codex", "sessions"), ".jsonl", 4);
     return best?.path || null;
   },
+  instructionFile: "AGENTS.md",
   credentialFiles: [".codex/auth.json"],
   envKeys: ["OPENAI_API_KEY"],
   installHint: "npm install -g @openai/codex",

@@ -17,6 +17,8 @@ export function createProvider({
   installHint = null,
   loginHint = null,
   sessionLog = null,
+  instructionFile = null,
+  hooks = null,
   launchArgs = (initialPrompt) => initialPrompt ? [initialPrompt] : [],
 }) {
   return {
@@ -28,6 +30,10 @@ export function createProvider({
     // Optional capability (3.6): path to the provider's own live session
     // log. Pointer only — Clodity never copies or parses it.
     sessionLog,
+    // Instruction file this CLI obeys, for the managed worklog block (3.4).
+    instructionFile,
+    // Optional hook machinery (3.5): { install(cwd), remove(cwd, meta) }.
+    hooks,
 
     async detectInstall({ timeoutMs = VERSION_TIMEOUT_MS } = {}) {
       const path = await findExecutable(binary);
