@@ -34,6 +34,23 @@ function prettyKey(value) {
   return String(value).replace(/^ctrl\+/i, "Ctrl+");
 }
 
+function sessionMinutes(state) {
+  return Math.max(1, Math.round((Date.now() - Date.parse(state.startedAt)) / 60000));
+}
+
+function sessionChanges(state) {
+  return (state.edits || 0) + (state.worklogLines || 0);
+}
+
+export function timeAgo(sinceMs) {
+  const minutes = Math.round(sinceMs / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
 export function usage() {
   return [
     "Usage:",
@@ -114,7 +131,8 @@ async function showStatus(cwd) {
   const config = await loadConfig();
   const project = await readProjectStatus(cwd);
   // Report both the stored default and what would actually launch (#12),
-  // using the same resolution the launcher itself uses.
+  // using the same resolution the launcher itself uses (§4.3: a glance,
+  // one line each).
   const statuses = await rollcall(providers);
   const resolution = resolveProvider(config, statuses);
   const stored = statuses.find((item) => item.id === config.defaultProvider);
@@ -123,16 +141,23 @@ async function showStatus(cwd) {
     : !stored.installed
       ? "not installed"
       : stored.authStatus === "not-authenticated"
-        ? "not logged in"
+        ? "logged out"
         : null;
-  console.log(`Default provider: ${config.defaultProvider}${reason ? ` (currently unusable: ${reason})` : ""}`);
-  console.log(`Would launch: ${resolution.status ? resolution.status.id : "nothing (no usable provider)"}`);
-  console.log(project.session
-    ? `Current session: ${project.session.provider} (PID ${project.session.providerPid})`
-    : "Current session: none");
+  const journalView = await readJournal(cwd);
+  console.log(style.line("clodity status"));
+  console.log(`  default: ${config.defaultProvider}${reason ? ` (${style.bad(reason)})` : ""} · would launch: ${resolution.status ? resolution.status.id : style.bad("nothing")}`);
+  if (project.session) {
+    const state = journalView.state;
+    const extras = state?.startedAt
+      ? ` · ${sessionMinutes(state)} min · ${sessionChanges(state)} changes`
+      : "";
+    console.log(`  session: ${project.session.provider} · PID ${project.session.providerPid}${extras}`);
+  } else {
+    console.log(`  session: ${style.dim("none")}`);
+  }
   console.log(project.handoff
-    ? `Last handoff: ${project.handoff.path} (${project.handoff.modifiedAt})`
-    : "Last handoff: none");
+    ? `  handoff: ${project.handoff.path} · ${timeAgo(Date.now() - Date.parse(project.handoff.modifiedAt))}`
+    : `  handoff: ${style.dim("none")}`);
   if (config.logTranscripts) {
     const inRepo = await fileExists(join(cwd, ".git"));
     const gitignore = await readFile(join(cwd, ".gitignore"), "utf8").catch(() => "");
@@ -241,6 +266,11 @@ async function start(initialTask, cwd) {
 
     if (result.action.type === "quit") {
       await endScope();
+      // Session summary (§4.2): the last thing before teardown restores the
+      // terminal, suppressed when nothing happened.
+      if (journal.state.activity > 0) {
+        console.log(`\r\n${style.line(`clodity · ${sessionMinutes(journal.state)} min on ${provider.id} · ${sessionChanges(journal.state)} changes · journal saved`)}`);
+      }
       return;
     }
     if (result.action.type === "restart" || result.action.type === "restart-with-handoff") {
@@ -248,7 +278,7 @@ async function start(initialTask, cwd) {
       const withHandoff = result.action.type === "restart-with-handoff";
       await endScope();
       if (withHandoff) await writeHandoff({ cwd, toProvider: provider.displayName });
-      console.log(`\r\nRestarting ${provider.displayName}${withHandoff ? " with handoff" : ""}\r\n${hotkeyLine}`);
+      console.log(`\r\n${style.line(`clodity · restarting ${provider.id}${withHandoff ? " with handoff" : ""}`)}\r\n${hotkeyLine}`);
       prompt = withHandoff ? TAKEOVER_PROMPT : null;
       continue;
     }
@@ -262,13 +292,21 @@ async function start(initialTask, cwd) {
       await endScope();
       if (hadActivity) await writeHandoff({ cwd, toProvider: nextProvider.displayName });
       config = await setDefaultProvider(nextProvider.id);
-      console.log(hadActivity
-        ? `\r\nSwitched from ${provider.displayName} to ${nextProvider.displayName}; handoff written.`
-        : `\r\nSwitched from ${provider.displayName} to ${nextProvider.displayName}; nothing happened yet, starting fresh.`);
+      // The takeover banner shows its receipts (§4.1), all read from the
+      // journal — no new bookkeeping.
+      const banner = hadActivity
+        ? [
+          "",
+          style.line(`clodity · switched ${provider.id} → ${nextProvider.id}`),
+          `  carried over: ${journal.state.edits} file changes · ${journal.state.worklogLines} worklog entries · ${sessionMinutes(journal.state)} min of session`,
+          style.dim("  handoff: .clodity/handoff.md"),
+        ]
+        : ["", style.line(`clodity · switched to ${nextProvider.id} (fresh session)`)];
       if (taskWasGuessed && originalTask) {
-        console.log(`task (best guess): ${JSON.stringify(originalTask)} · edit .clodity/journal/state.json to correct`);
+        banner.push(style.dim(`  task (best guess): ${JSON.stringify(originalTask)} · edit .clodity/journal/state.json to correct`));
       }
-      console.log(hotkeyLine);
+      banner.push(hotkeyLine);
+      console.log(banner.join("\r\n"));
       currentStatus = nextStatus;
       prompt = hadActivity ? TAKEOVER_PROMPT : null;
     }

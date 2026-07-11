@@ -28,6 +28,7 @@ test("every append bumps seq once and concurrent appends lose nothing", async ()
     const state = JSON.parse(await readFile(join(journalDir(cwd), "state.json"), "utf8"));
     assert.equal(state.seq, 20);
     assert.equal(state.activity, 20);
+    assert.equal(state.edits, 20, "edit events feed the carried-over count");
     assert.equal(state.task, "fix it");
   });
 });

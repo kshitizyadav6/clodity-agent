@@ -98,6 +98,8 @@ export class Journal {
     this.state = {
       seq: previous?.seq || 0,
       activity: 0,
+      edits: 0,
+      worklogLines: 0,
       lastActivityAt: now,
       provider,
       startedAt: now,
@@ -118,25 +120,29 @@ export class Journal {
     });
   }
 
-  async bump({ activity = false } = {}) {
+  async bump({ activity = false, edit = false, worklog = false } = {}) {
     this.state.seq += 1;
     if (activity) this.state.activity += 1;
+    if (edit) this.state.edits += 1;
+    if (worklog) this.state.worklogLines += 1;
     this.state.lastActivityAt = new Date().toISOString();
     await writeJsonAtomic(this.statePath, this.state);
   }
 
   event(text, { activity = false } = {}) {
     const line = `${clock()} · ${sanitize(text)}`;
+    // Observed file edits feed the carried-over counts (v0.2 §4).
+    const edit = activity && text.startsWith("edit ·");
     return this.run(async () => {
       await appendFile(join(this.dir, "events.log"), `${line}\n`, { mode: 0o600 });
-      await this.bump({ activity });
+      await this.bump({ activity, edit });
     });
   }
 
   // The agent (or a provider hook) writes worklog.md itself; the watcher
   // reports the change here so it still counts as journal activity.
   worklogChanged() {
-    return this.run(() => this.bump({ activity: true }));
+    return this.run(() => this.bump({ activity: true, worklog: true }));
   }
 
   transcript(lines) {

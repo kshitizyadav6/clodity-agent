@@ -93,6 +93,6 @@ test("menu confirms switches and Esc/Ctrl+C never kill the child", async (t) => 
   term.write("\u001b");
   await new Promise((resolve) => setTimeout(resolve, 300));
   await readFile(join(project, ".clodity", "session.json"), "utf8");
-  assert.doesNotMatch(output, /Switched from/, "no switch happened without confirmation");
+  assert.doesNotMatch(output, /switched/, "no switch happened without confirmation");
   assert.doesNotMatch(output, /CLODITY_EXITED/, "child survived the whole menu round trip");
 });

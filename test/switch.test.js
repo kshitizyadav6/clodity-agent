@@ -79,7 +79,7 @@ test("switching with no activity starts the next provider bare, no handoff", asy
   term.write("\r");
   cursor = await waitForOutput(out, "Enter to confirm", cursor);
   term.write("\r");
-  cursor = await waitForOutput(out, "starting fresh", cursor);
+  cursor = await waitForOutput(out, "(fresh session)", cursor);
 
   await assert.rejects(readFile(join(project, ".clodity", "handoff.md"), "utf8"), /ENOENT/,
     "no handoff.md for a clean switch");
@@ -102,7 +102,7 @@ test("switching after real activity writes a handoff and a takeover prompt", asy
   term.write("\r");
   cursor = await waitForOutput(out, "Enter to confirm", cursor);
   term.write("\r");
-  cursor = await waitForOutput(out, "handoff written", cursor);
+  cursor = await waitForOutput(out, "carried over: 1 file changes", cursor);
 
   const handoff = await readFile(join(project, ".clodity", "handoff.md"), "utf8");
   assert.match(handoff, /edit · touched\.txt/);
