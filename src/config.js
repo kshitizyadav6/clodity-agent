@@ -39,12 +39,18 @@ export async function writeJsonAtomic(path, value) {
 
 export async function loadConfig() {
   const saved = await readJson(configPath(), {});
+  const fallbackOrder = Array.isArray(saved.fallbackOrder)
+    ? [...saved.fallbackOrder]
+    : [...DEFAULT_CONFIG.fallbackOrder];
+  // Providers ship over time: merge newly known ids into a stored order at
+  // the end, never reordering what the user set.
+  for (const id of DEFAULT_CONFIG.fallbackOrder) {
+    if (!fallbackOrder.includes(id)) fallbackOrder.push(id);
+  }
   return {
     ...DEFAULT_CONFIG,
     ...saved,
-    fallbackOrder: Array.isArray(saved.fallbackOrder)
-      ? saved.fallbackOrder
-      : [...DEFAULT_CONFIG.fallbackOrder],
+    fallbackOrder,
   };
 }
 
