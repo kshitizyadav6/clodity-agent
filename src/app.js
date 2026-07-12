@@ -54,16 +54,16 @@ function sessionChanges(state) {
 export function usage() {
   return [
     "Usage:",
-    "  clodity-agent                 Start the default provider",
-    "  clodity-agent \"task\"          Start with an initial task",
-    "  clodity-agent --fresh         Start clean, skipping the recovery prompt",
-    "  clodity-agent use <provider>  Set the default provider",
-    "  clodity-agent doctor          Show provider rollcall (--refresh bypasses the cache)",
-    "  clodity-agent status          Show current session and last handoff",
-    "  clodity-agent handoff         Render a handoff from the journal on demand",
-    "  clodity-agent logs            Tail the last session log",
-    "  clodity-agent onboard         Re-run the first-run setup",
-    "  clodity-agent --version       Print the Clodity version",
+    "  clodity                 Start the default provider",
+    "  clodity \"task\"          Start with an initial task",
+    "  clodity --fresh         Start clean, skipping the recovery prompt",
+    "  clodity use <provider>  Set the default provider",
+    "  clodity doctor          Show provider rollcall (--refresh bypasses the cache)",
+    "  clodity status          Show current session and last handoff",
+    "  clodity handoff         Render a handoff from the journal on demand",
+    "  clodity logs            Tail the last session log",
+    "  clodity onboard         Re-run the first-run setup",
+    "  clodity --version       Print the Clodity version",
   ].join("\n");
 }
 

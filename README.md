@@ -1,40 +1,60 @@
-# Clodity v0.2
+# Clodity
 
-Clodity is a thin passthrough supervisor for coding-agent CLIs. Running `clodity-agent` (or the short alias `cly`) opens the configured provider's native interactive UI. Press `Ctrl+]` to open the menu: switch to another installed provider, restart the current one, inspect status, return, or quit.
+[![npm version](https://img.shields.io/npm/v/clodity.svg)](https://www.npmjs.com/package/clodity)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node.js >= 20.6](https://img.shields.io/badge/node-%3E%3D20.6-brightgreen.svg)](https://nodejs.org)
+
+**Free and open source (MIT).** A thin passthrough supervisor for coding-agent CLIs. Install once, run your preferred agent, and switch providers mid-task without leaving the terminal.
+
+Running `clodity` (aliases: `cly`, `clodity-agent`) opens the configured provider's native interactive UI. Press `Ctrl+]` to open the menu: switch to another installed provider, restart the current one, inspect status, return, or quit.
 
 Clodity does not parse the child's UI or automatically detect rate limits. The user decides when to switch. Clodity speaks only in its own moments — lowercase, one cyan accent, every line opened by the `◆` glyph — and never injects a byte into the child's stream while a session is live. `NO_COLOR` or a pipe degrades everything to plain text (see `VOICE.md`).
 
 ## Install
 
-Clodity requires Node.js 20.6 or newer and at least one supported provider CLI.
+Clodity is free on npm. Requires **Node.js 20.6+** and at least one supported provider CLI.
 
 ```sh
+npm install -g clodity
+```
+
+That is it. Then:
+
+```sh
+clodity                         # or: cly / clodity-agent
+clodity "implement the task"
+clodity --fresh                 # skip the recovery prompt, start clean
+clodity doctor                  # provider rollcall; --refresh bypasses the cache
+clodity use codex               # fuzzy: `use cursor` resolves to cursor-agent
+clodity status
+clodity handoff                 # render a handoff from the journal on demand
+clodity logs                    # tail the last session log
+clodity onboard                 # re-run the first-run setup
+clodity --version
+```
+
+Update anytime with:
+
+```sh
+npm update -g clodity
+```
+
+### From source (contributors)
+
+```sh
+git clone https://github.com/kshitizyadav6/clodity-agent.git
+cd clodity-agent
 npm install
 npm link
 ```
 
-Then run:
-
-```sh
-clodity-agent                   # or: cly
-clodity-agent "implement the task"
-clodity-agent --fresh           # skip the recovery prompt, start clean
-clodity-agent doctor            # provider rollcall; --refresh bypasses the cache
-clodity-agent use codex         # fuzzy: `use cursor` resolves to cursor-agent
-clodity-agent status
-clodity-agent handoff           # render a handoff from the journal on demand
-clodity-agent logs              # tail the last session log
-clodity-agent onboard           # re-run the first-run setup
-clodity-agent --version
-```
-
 ## First run
 
-With no config file, `clodity-agent` runs a sub-minute setup: the wordmark, a live rollcall whose rows appear as the parallel checks complete, an arrow-key picker preselecting the first ready provider, one screen teaching the `Ctrl+]` gesture, and then it launches the chosen provider — the tutorial is the product. With zero launchable providers it prints the fix commands and exits; the next run re-enters first-run. In a pipe it skips straight to sensible defaults and prints what was chosen.
+With no config file, `clodity` runs a sub-minute setup: the wordmark, a live rollcall whose rows appear as the parallel checks complete, an arrow-key picker preselecting the first ready provider, one screen teaching the `Ctrl+]` gesture, and then it launches the chosen provider — the tutorial is the product. With zero launchable providers it prints the fix commands and exits; the next run re-enters first-run. In a pipe it skips straight to sensible defaults and prints what was chosen.
 
 The default provider order is Claude Code, Codex, Antigravity, Cursor Agent, Grok Build, OpenCode, then Copilot CLI; newly shipped providers merge into a stored order at the end, never reordering what you set. OpenCode is provider-agnostic, so "logged in" means at least one model provider is usable (auth store, common API-key env vars, or a local endpoint) and it is never reported as logged out. Copilot CLI rides the GitHub credential chain (`copilot login`, token env vars, or `gh auth status` as the offline check); a login without a Copilot seat only surfaces at launch on current versions.
 
-Resolution is auth-aware: providers classify as ready (installed and logged in), unverified (installed, auth unknown), blocked (confirmed logged out), or missing. The default launches when ready or unverified; a blocked default is skipped for the first ready provider in the chain (then the first unverified) — a logged-in second choice beats a logged-out default. When that happens Clodity says so (`claude is logged out · starting codex (logged in)`), and after three consecutive skips it suggests `clodity-agent use codex` once per launch. The default never changes silently; `status` shows both the stored default and what would actually launch. In the menu, ready providers sort first and blocked ones are dimmed with a logged-out tag — still selectable, with a warning on the confirm step, since you may know better than a stale cache.
+Resolution is auth-aware: providers classify as ready (installed and logged in), unverified (installed, auth unknown), blocked (confirmed logged out), or missing. The default launches when ready or unverified; a blocked default is skipped for the first ready provider in the chain (then the first unverified) — a logged-in second choice beats a logged-out default. When that happens Clodity says so (`claude is logged out · starting codex (logged in)`), and after three consecutive skips it suggests `clodity use codex` once per launch. The default never changes silently; `status` shows both the stored default and what would actually launch. In the menu, ready providers sort first and blocked ones are dimmed with a logged-out tag — still selectable, with a warning on the confirm step, since you may know better than a stale cache.
 
 Every session start prints one line — `clodity · Ctrl+] for menu` — so the escape hatch is never a secret.
 
@@ -90,7 +110,7 @@ Switching while the child is waiting on an approval prompt ends that pending act
 
 ## Session recovery
 
-If a session dies without teardown — a crash, a lost SSH connection, `kill -9` — the next launch notices the dead supervisor PID and, when the journal holds activity from the last 24 hours, offers one block: `[r] resume with handoff · [f] fresh session · [v] view handoff` (plain Enter resumes). Resume renders the handoff from the journal at the moment of death and launches the default with the takeover prompt; fresh moves the journal aside to `.clodity/journal/archive/<ts>/`, never deleting it. Older interruptions archive silently and `status` mentions it once; crashed-but-idle sessions just get cleaned up; `clodity-agent --fresh` bypasses the prompt for scripts.
+If a session dies without teardown — a crash, a lost SSH connection, `kill -9` — the next launch notices the dead supervisor PID and, when the journal holds activity from the last 24 hours, offers one block: `[r] resume with handoff · [f] fresh session · [v] view handoff` (plain Enter resumes). Resume renders the handoff from the journal at the moment of death and launches the default with the takeover prompt; fresh moves the journal aside to `.clodity/journal/archive/<ts>/`, never deleting it. Older interruptions archive silently and `status` mentions it once; crashed-but-idle sessions just get cleaned up; `clodity --fresh` bypasses the prompt for scripts.
 
 ## Teardown guarantees
 
@@ -116,6 +136,17 @@ Project handoffs, the journal, session state, and optional logs live under `.clo
 ```
 
 Raw session logs are off by default because transcripts can contain secrets; the journal's sanitizer masks the common shapes but is not a guarantee.
+
+## Free and open source
+
+Clodity is **free forever** under the [MIT License](LICENSE). No account, no paid tier, no telemetry baked into the package. Use it, fork it, ship it.
+
+```sh
+npm install -g clodity
+```
+
+- npm: https://www.npmjs.com/package/clodity  
+- Source: https://github.com/kshitizyadav6/clodity-agent  
 
 ## Contributing
 
