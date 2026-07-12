@@ -1,0 +1,47 @@
+{
+  "name": "clodity",
+  "version": "0.2.1",
+  "description": "A thin passthrough supervisor for coding-agent CLIs",
+  "type": "module",
+  "bin": {
+    "clodity-agent": "src/cli.js",
+    "cly": "src/cli.js"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js",
+    "test": "node --test",
+    "start": "node src/cli.js"
+  },
+  "files": [
+    "src/",
+    "scripts/",
+    "README.md",
+    "VOICE.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.6"
+  },
+  "keywords": [
+    "cli",
+    "terminal",
+    "pty",
+    "passthrough",
+    "coding-agent",
+    "supervisor"
+  ],
+  "author": "Kshitiz Yadav <kshitizyadav6@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kshitizyadav6/clodity-agent.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kshitizyadav6/clodity-agent/issues"
+  },
+  "homepage": "https://github.com/kshitizyadav6/clodity-agent#readme",
+  "dependencies": {
+    "node-pty": "^1.1.0",
+    "strip-ansi": "^7.1.2"
+  }
+}

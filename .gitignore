@@ -1,0 +1,15 @@
+node_modules/
+npm-debug.log*
+.DS_Store
+.clodity/
+
+# Local editor / tool scratch files (never ship these)
+AGENTS.md
+CLAUDE.md
+.claude/
+.cursor/
+.grok/
+.idea/
+.vscode/
+*.swp
+*~
