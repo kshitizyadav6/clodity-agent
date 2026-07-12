@@ -74,7 +74,6 @@ export async function onboard({
     chosen = launchable.find((status) => classify(status) === "ready") || launchable[0];
     say(style.line(`first run · default set to ${chosen.id}`));
   } else {
-    say(style.line("pick a default agent · arrows move, enter confirms"));
     const preselect = Math.max(0, launchable.findIndex((status) => classify(status) === "ready"));
     const renderPicker = (index, first) => {
       const lines = launchable.map((status, at) =>
@@ -82,12 +81,25 @@ export async function onboard({
       const body = `${lines.join("\r\n")}\r\n`;
       process.stdout.write(first ? body : `${term.up(launchable.length)}\r${term.ERASE_DOWN}${body}`);
     };
-    const picked = await select({ length: launchable.length, initial: preselect, render: renderPicker });
+    // Heading and list render inside the raw window (prompt.js), so an
+    // eager Enter is never lost to the cooked-mode line buffer.
+    const picked = await select({
+      length: launchable.length,
+      initial: preselect,
+      render: renderPicker,
+      before: () => {
+        process.stdout.write(`${style.line("pick a default agent · arrows move, enter confirms")}\r\n`);
+      },
+    });
     chosen = launchable[picked];
-    say("");
-    say(style.line(`${prettyEscape()} opens the menu · switch agents mid-task, your work carries over`));
-    say(style.dim("  enter to continue"));
-    await waitEnter();
+    await waitEnter(() => {
+      process.stdout.write([
+        "",
+        style.line(`${prettyEscape()} opens the menu · switch agents mid-task, your work carries over`),
+        style.dim("  enter to continue"),
+        "",
+      ].join("\r\n"));
+    });
   }
 
   const config = { ...DEFAULT_CONFIG, defaultProvider: chosen.id };

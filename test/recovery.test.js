@@ -113,6 +113,21 @@ function waitForOutput(getOutput, marker, from = 0, timeoutMs = 20000) {
   });
 }
 
+// A live session keeps a file watcher on the project, and deleting the
+// tree makes it write new journal entries mid-rm — so cleanup must stop
+// the supervisor first, and rm retries the ENOTEMPTY races out.
+async function rmWithRetry(path) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      return await rm(path, { recursive: true, force: true });
+    } catch (error) {
+      if (error.code !== "ENOTEMPTY" && error.code !== "EBUSY") throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+  return rm(path, { recursive: true, force: true });
+}
+
 async function crashALiveSession(t, pty, root, project) {
   const bin = join(root, "bin");
   const home = join(root, "home");
@@ -129,15 +144,30 @@ async function crashALiveSession(t, pty, root, project) {
     TERM: "xterm-256color",
     CLODITY_CONFIG_DIR: join(root, "config"),
   };
+  const terms = [];
   const spawnClodity = () => {
     let output = "";
     const term = pty.spawn("bash", ["-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(cliPath)}; echo CLODITY_EXITED`], {
       name: "xterm-256color", cols: 120, rows: 30, cwd: project, env,
     });
     term.onData((data) => { output += data; });
-    t.after(() => { try { term.kill("SIGKILL"); } catch { /* gone */ } });
+    terms.push(term);
     return { term, out: () => output };
   };
+
+  // One cleanup with explicit ordering: stop the live supervisor so its
+  // watcher and journal close, then kill the PTY wrappers, then delete.
+  t.after(async () => {
+    try {
+      const session = JSON.parse(await readFile(join(project, ".clodity", "session.json"), "utf8"));
+      process.kill(session.supervisorPid, "SIGTERM");
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    } catch { /* No live session left behind. */ }
+    for (const term of terms) {
+      try { term.kill("SIGKILL"); } catch { /* Already gone. */ }
+    }
+    await rmWithRetry(root);
+  });
 
   const first = spawnClodity();
   await waitForOutput(first.out, "READY");
@@ -155,7 +185,6 @@ test("resume after kill -9 hands the journal to the relaunched agent", async (t)
   const pty = await import("node-pty");
   const root = await mkdtemp(join(tmpdir(), "clodity-recover-resume-"));
   const project = join(root, "project");
-  t.after(() => rm(root, { recursive: true, force: true }));
   const spawnClodity = await crashALiveSession(t, pty, root, project);
 
   const second = spawnClodity();
@@ -173,7 +202,6 @@ test("fresh after kill -9 archives the journal and starts bare", async (t) => {
   const pty = await import("node-pty");
   const root = await mkdtemp(join(tmpdir(), "clodity-recover-fresh-"));
   const project = join(root, "project");
-  t.after(() => rm(root, { recursive: true, force: true }));
   const spawnClodity = await crashALiveSession(t, pty, root, project);
 
   const second = spawnClodity();

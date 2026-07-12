@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { readJson } from "./config.js";
 import { renderHandoff } from "./handoff.js";
 import { journalDir } from "./journal.js";
-import { readKey } from "./prompt.js";
+import { rawWindow } from "./prompt.js";
 import { style } from "./style.js";
 
 export const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -62,24 +62,28 @@ export function clearStaleSession(sessionPath) {
   return rm(sessionPath, { force: true });
 }
 
-// §5.2: one styled block, single-key answer. Plain Enter means resume.
-export async function promptRecovery(cwd, detection) {
+// §5.2: one styled block, single-key answer. Plain Enter means resume. The
+// block renders inside the raw window (prompt.js), so a key pressed the
+// moment it appears is never lost; raw-mode output uses \r\n.
+export function promptRecovery(cwd, detection) {
   const { state, ageMs } = detection;
   const changes = (state.edits || 0) + (state.worklogLines || 0);
   const ask = () => {
-    console.log("");
-    console.log(style.line(`found an interrupted session · ${state.provider} · ${timeAgo(ageMs)} · ${changes} changes`));
-    console.log(style.dim("  [r] resume with handoff   [f] fresh session   [v] view handoff"));
+    process.stdout.write([
+      "",
+      style.line(`found an interrupted session · ${state.provider} · ${timeAgo(ageMs)} · ${changes} changes`),
+      style.dim("  [r] resume with handoff   [f] fresh session   [v] view handoff"),
+      "",
+    ].join("\r\n"));
   };
-  ask();
-  for (;;) {
-    const key = (await readKey()).toLowerCase();
-    if (key === "r" || key === "\r" || key === "\n") return "resume";
-    if (key === "f") return "fresh";
-    if (key === "v") {
-      console.log("");
-      console.log(await renderHandoff({ cwd }));
+  return rawWindow(async (key, done) => {
+    const value = key.toLowerCase();
+    if (value === "r" || value === "\r" || value === "\n") return done("resume");
+    if (value === "f") return done("fresh");
+    if (value === "v") {
+      const rendered = await renderHandoff({ cwd });
+      process.stdout.write(`\r\n${rendered.split("\n").join("\r\n")}\r\n`);
       ask();
     }
-  }
+  }, ask);
 }
