@@ -3,41 +3,81 @@
 [![npm version](https://img.shields.io/npm/v/clodity.svg)](https://www.npmjs.com/package/clodity)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node.js >= 20.6](https://img.shields.io/badge/node-%3E%3D20.6-brightgreen.svg)](https://nodejs.org)
+[![free forever](https://img.shields.io/badge/price-free%20forever-success.svg)](LICENSE)
 
-**Free and open source (MIT).** A thin passthrough supervisor for coding-agent CLIs. Install once, run your preferred agent, and switch providers mid-task without leaving the terminal.
+### One terminal. Every coding agent. Their real UI — not a knockoff.
 
-Running `clodity` (aliases: `cly`, `clodity-agent`) opens the configured provider's native interactive UI. Press `Ctrl+]` to open the menu: switch to another installed provider, restart the current one, inspect status, return, or quit.
+**Clodity is free.** Install once. Drop into Claude Code, Codex, Cursor Agent, Grok Build, OpenCode, Copilot CLI, or Antigravity — each running **its own native TUI**, with approvals, spinners, and full-screen modes untouched.
 
-Clodity does not parse the child's UI or automatically detect rate limits. The user decides when to switch. Clodity speaks only in its own moments — lowercase, one cyan accent, every line opened by the `◆` glyph — and never injects a byte into the child's stream while a session is live. `NO_COLOR` or a pipe degrades everything to plain text (see `VOICE.md`).
-
-## Install
-
-Clodity is free on npm. Requires **Node.js 20.6+** and at least one supported provider CLI.
+Hit a limit? Prefer another model? Press **`Ctrl+]`**, pick a different agent, and keep working. Same project. Same files. A clean handoff. No browser tab farm. No “which window was I in?”
 
 ```sh
-npm install -g clodity
+npm install -g clodity --allow-scripts=clodity,node-pty
+clodity
 ```
 
-That is it. Then:
+Aliases: `cly` · `clodity-agent`  
+**MIT licensed · no account · no paid tier · no telemetry in the package**
+
+---
+
+## Works with your agents — their CLIs, their TUIs
+
+Clodity does **not** rebuild agent UIs. It launches each CLI inside a real terminal session so you get the product you already know:
+
+| Agent | CLI | What you get in Clodity |
+| --- | --- | --- |
+| **Claude Code** | `claude` | Anthropic’s full interactive TUI — prompts, plan mode, approvals |
+| **Codex** | `codex` | OpenAI’s Codex terminal agent, native UX |
+| **Cursor Agent** | `cursor-agent` | Cursor’s agent CLI, interactive session |
+| **Grok Build** | `grok` | xAI Grok Build interactive CLI |
+| **OpenCode** | `opencode` | Provider-agnostic open agent TUI |
+| **GitHub Copilot CLI** | `copilot` | Copilot’s interactive terminal agent |
+| **Antigravity** | `agy` | Antigravity interactive CLI |
+
+Install any of those CLIs, log in the normal way, then run Clodity. Prefer one default; switch anytime.
+
+**The pitch in one line:** *your agents, their terminals — one hotkey to switch.*
+
+---
+
+## Why people use it
+
+- **Native TUIs only** — zero reimplementation; what you see is the real agent
+- **Switch mid-task** — `Ctrl+]` → pick provider → handoff continues the work
+- **One project state** — same directory, files, and git tree for every agent
+- **You stay in control** — no auto-failover, no silent hijacks; you choose when to switch
+- **Free forever** — MIT; pull from npm and go
+
+---
+
+## Install (free)
+
+Requires **Node.js 20.6+** and at least one supported agent CLI on your machine.
 
 ```sh
-clodity                         # or: cly / clodity-agent
-clodity "implement the task"
-clodity --fresh                 # skip the recovery prompt, start clean
-clodity doctor                  # provider rollcall; --refresh bypasses the cache
-clodity use codex               # fuzzy: `use cursor` resolves to cursor-agent
+npm install -g clodity --allow-scripts=clodity,node-pty
+```
+
+(`npm i -g clodity` is the same idea. Allow install scripts so the terminal engine can set up correctly.)
+
+Then:
+
+```sh
+clodity                         # start your default agent’s TUI
+clodity "implement the task"    # start with a task
+clodity doctor                  # see which agents are installed & logged in
+clodity use codex               # set default (fuzzy: use cursor → cursor-agent)
 clodity status
-clodity handoff                 # render a handoff from the journal on demand
-clodity logs                    # tail the last session log
-clodity onboard                 # re-run the first-run setup
 clodity --version
 ```
 
-Update anytime with:
+Other commands: `--fresh`, `handoff`, `logs`, `onboard`. Update with `npm update -g clodity`.
 
-```sh
-npm update -g clodity
-```
+**Links for sharing**
+
+- npm: https://www.npmjs.com/package/clodity  
+- GitHub: https://github.com/kshitizyadav6/clodity-agent  
 
 ### From source (contributors)
 
@@ -47,6 +87,8 @@ cd clodity-agent
 npm install
 npm link
 ```
+
+---
 
 ## First run
 
@@ -58,7 +100,9 @@ Resolution is auth-aware: providers classify as ready (installed and logged in),
 
 Every session start prints one line — `clodity · Ctrl+] for menu` — so the escape hatch is never a secret.
 
-## Supported providers
+Clodity does not parse the child's UI or automatically detect rate limits. The user decides when to switch. Clodity speaks only in its own moments — lowercase, one cyan accent, every line opened by the `◆` glyph — and never injects a byte into the child's stream while a session is live. `NO_COLOR` or a pipe degrades everything to plain text (see `VOICE.md`).
+
+## Supported providers (technical)
 
 Provider behavior lives in one adapter per CLI under `src/providers/`.
 
@@ -73,7 +117,6 @@ Provider behavior lives in one adapter per CLI under `src/providers/`.
 | Copilot CLI | `copilot` | `--interactive` (`-p` is print mode) | `AGENTS.md` |
 
 Install and authentication results are cached briefly in `~/.config/clodity/cache.json`. Credential files and offline status commands are used where available; an `unverified` result remains launchable so keychain-backed installations are not incorrectly rejected. `doctor` prints a fix line for every provider that is missing or logged out.
-
 ## The journal
 
 While a session runs, Clodity keeps a continuously written journal under `.clodity/journal/`:
@@ -142,11 +185,31 @@ Raw session logs are off by default because transcripts can contain secrets; the
 Clodity is **free forever** under the [MIT License](LICENSE). No account, no paid tier, no telemetry baked into the package. Use it, fork it, ship it.
 
 ```sh
-npm install -g clodity
+npm install -g clodity --allow-scripts=clodity,node-pty
+clodity
 ```
 
 - npm: https://www.npmjs.com/package/clodity  
 - Source: https://github.com/kshitizyadav6/clodity-agent  
+
+## Share this
+
+**Short**
+
+> Clodity — free CLI that runs Claude Code, Codex, Cursor Agent, Grok, OpenCode, Copilot CLI & Antigravity with **their own native TUIs**. Switch agents mid-task with Ctrl+].  
+> `npm i -g clodity` → https://www.npmjs.com/package/clodity
+
+**Social / X**
+
+> Stop juggling agent terminals.  
+> Clodity launches Claude Code, Codex, Cursor, Grok Build, OpenCode, Copilot CLI, and Antigravity — each with its real TUI — and lets you switch mid-task. Free & open source.  
+> npm i -g clodity
+
+**Show HN / forums**
+
+> Show HN: Clodity – free passthrough so coding-agent CLIs keep their own TUI; switch with one hotkey  
+>  
+> I got tired of bouncing between Claude Code, Codex, Cursor Agent, etc. Clodity is a thin PTY supervisor: you get each agent’s native interactive UI, then Ctrl+] to hand off the task to another installed CLI. MIT, no account.
 
 ## Contributing
 

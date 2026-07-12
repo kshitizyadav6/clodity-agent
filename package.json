@@ -1,7 +1,7 @@
 {
   "name": "clodity",
-  "version": "0.2.1",
-  "description": "Free open-source passthrough supervisor for coding-agent CLIs. Switch providers mid-task without leaving the terminal.",
+  "version": "0.2.2",
+  "description": "Free CLI for Claude Code, Codex, Cursor Agent, Grok Build, OpenCode, Copilot CLI & Antigravity — each with its own native TUI. Switch agents mid-task.",
   "type": "module",
   "bin": {
     "clodity": "src/cli.js",
@@ -27,17 +27,23 @@
   "keywords": [
     "cli",
     "terminal",
+    "tui",
     "pty",
     "passthrough",
     "coding-agent",
-    "supervisor",
+    "claude-code",
     "claude",
     "codex",
     "cursor",
+    "cursor-agent",
+    "grok",
     "opencode",
     "copilot",
+    "antigravity",
+    "agent-switcher",
     "free",
-    "open-source"
+    "open-source",
+    "mit"
   ],
   "author": "Kshitiz Yadav <kshitizyadav6@gmail.com>",
   "license": "MIT",
