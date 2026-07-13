@@ -1,29 +1,18 @@
 # X / Twitter posts
 
-Post with: `marketing/images/clodity-square-1080.png` or `clodity-og-1600x900.png`  
-Optional video: `marketing/videos/clodity-hero-6s.mp4`
+Image: `marketing/images/clodity-square-1080.png` or `clodity-og-1600x900.png`  
+Video: `marketing/videos/clodity-hero-6s.mp4`
 
 ---
 
 ## Post A — Launch (primary)
 
-Stop juggling agent terminals.
+Clodity is a free CLI that starts the coding-agent tools you already have—Claude Code, Codex, Cursor Agent, Grok Build, OpenCode, Copilot CLI, Antigravity—and switches between them mid-session (Ctrl+]).
 
-Clodity runs:
-• Claude Code
-• Codex
-• Cursor Agent
-• Grok Build
-• OpenCode
-• Copilot CLI
-• Antigravity
-
-Each with **its own native TUI**. Switch mid-task with Ctrl+].
-
-Free & open source (MIT)
+Same project directory. Their real terminal UIs. MIT.
 
 ```
-npm i -g clodity
+npm install -g clodity
 clodity
 ```
 
@@ -31,42 +20,37 @@ https://www.npmjs.com/package/clodity
 
 ---
 
-## Post B — Pain → product
+## Post B — Practical
 
-Rate-limited on Claude?
-Context better on Codex?
-Cursor for one task, Grok for another?
+When Claude is rate-limited and you still need to finish the task, open the menu and hand off to Codex (or Cursor, Grok, …) without changing folders.
 
-Clodity keeps every coding-agent CLI’s real UI — then one hotkey hands the work over.
+Clodity · Ctrl+] · free
 
-Ctrl+] · free · `npm i -g clodity`
+`npm install -g clodity`
 
 ---
 
-## Post C — Super short
+## Post C — Short
 
-One terminal.
-Seven agent CLIs.
-Their real TUIs.
-One hotkey to switch.
+Install once. Launch claude / codex / cursor-agent / grok / opencode / copilot / agy. Switch with Ctrl+].
 
 `npm i -g clodity`
 
 ---
 
-## Post D — Thread starter
+## Post D — Thread
 
-1/ I built Clodity because I was tired of alt-tabbing between coding agents.
+1/ Small open-source tool: Clodity.
 
-2/ It doesn’t rebuild UIs. It launches Claude Code, Codex, Cursor Agent, Grok, OpenCode, Copilot CLI & Antigravity with their *actual* terminal apps.
+2/ It doesn’t invent a new agent UI. It runs the CLIs you install (Claude Code, Codex, Cursor Agent, etc.) in a real PTY.
 
-3/ Press Ctrl+] mid-task → pick another agent → handoff continues in the same project.
+3/ Mid-task, Ctrl+] → pick another agent → optional handoff file in the same repo.
 
-4/ Free forever (MIT).
+4/ MIT.
 
 ```
-npm install -g clodity --allow-scripts=clodity,node-pty
+npm install -g clodity
 clodity
 ```
 
-GitHub: https://github.com/kshitizyadav6/clodity-agent
+https://github.com/kshitizyadav6/clodity-agent

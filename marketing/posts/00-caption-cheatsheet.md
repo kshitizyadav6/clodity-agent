@@ -1,28 +1,31 @@
-# Caption cheatsheet (always include)
+# Caption cheatsheet
 
-## Install line
+## Install
 ```
-npm install -g clodity --allow-scripts=clodity,node-pty
+npm install -g clodity
 clodity
 ```
 
-Short form:
+Short:
 ```
 npm i -g clodity && clodity
 ```
 
 ## Links
-- npm: https://www.npmjs.com/package/clodity  
-- GitHub: https://github.com/kshitizyadav6/clodity-agent  
+- https://www.npmjs.com/package/clodity  
+- https://github.com/kshitizyadav6/clodity-agent  
 
-## Agents (copy block)
-Claude Code · Codex · Cursor Agent · Grok Build · OpenCode · Copilot CLI · Antigravity
+## Agents (plain list)
+Claude Code, Codex, Cursor Agent, Grok Build, OpenCode, Copilot CLI, Antigravity  
+(`claude`, `codex`, `cursor-agent`, `grok`, `opencode`, `copilot`, `agy`)
 
-## Hook phrases
-- One terminal. Every coding agent. Their real TUI.
-- Stop juggling agent terminals.
-- Native TUIs. Mid-task switch. Free forever.
-- Ctrl+] to switch agents.
+## Lines that fit the new visuals
+- Run your coding agents. Switch when you need to.
+- Keep the agent CLIs you already use.
+- Same project folder. Real terminal UIs. Ctrl+] to switch.
+- MIT. No Clodity account.
 
-## Hashtags (use 3–5 max)
-#devtools #cli #opensource #codingagents #productivity #ai #typescript #node
+## Avoid
+- “One terminal to rule them all”
+- “Stop juggling” / “game-changer” / “seamless AI workflow”
+- Cyan diamond / glow / gradient SaaS language

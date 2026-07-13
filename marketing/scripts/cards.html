@@ -4,403 +4,601 @@
 <meta charset="utf-8" />
 <title>Clodity marketing cards</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root {
+    --ink: #14120f;
+    --paper: #efe9df;
+    --band: #f0b429;
+    --field: #2a2824;
+    --mute: #5c564c;
+    --rule: #c9c0b0;
+    --white: #faf8f4;
+  }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background: #0a0c10;
-    color: #e8eef7;
-    font-family: "Instrument Sans", system-ui, sans-serif;
-    padding: 40px;
+    background: #b8b0a2;
+    color: var(--ink);
+    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    padding: 48px;
     display: flex;
     flex-direction: column;
-    gap: 48px;
+    gap: 40px;
     align-items: center;
   }
   .label {
     width: 100%;
     max-width: 1200px;
-    color: #6b7a90;
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    color: #3d3a34;
+    font-family: "IBM Plex Mono", Menlo, monospace;
+    font-size: 11px;
+    letter-spacing: 0.04em;
   }
+
   .card {
     position: relative;
     overflow: hidden;
-    border-radius: 28px;
-    background:
-      radial-gradient(ellipse 80% 60% at 15% 10%, rgba(34, 211, 238, 0.18), transparent 55%),
-      radial-gradient(ellipse 70% 50% at 90% 80%, rgba(99, 102, 241, 0.16), transparent 50%),
-      linear-gradient(160deg, #0d1117 0%, #111827 45%, #0b1220 100%);
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    box-shadow: 0 30px 80px rgba(0,0,0,0.45);
-  }
-  .card::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(rgba(148,163,184,0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148,163,184,0.05) 1px, transparent 1px);
-    background-size: 40px 40px;
-    mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, black, transparent);
-    pointer-events: none;
-  }
-  .glyph {
-    color: #22d3ee;
-    font-family: "IBM Plex Mono", monospace;
-    font-weight: 600;
-  }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 14px;
-    border-radius: 999px;
-    border: 1px solid rgba(34, 211, 238, 0.35);
-    background: rgba(34, 211, 238, 0.08);
-    color: #a5f3fc;
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 13px;
-    font-weight: 500;
-  }
-  .agents {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .chip {
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(148,163,184,0.16);
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 13px;
-    color: #cbd5e1;
-  }
-  .cmd {
-    display: inline-block;
-    margin-top: 8px;
-    padding: 14px 18px;
-    border-radius: 14px;
-    background: #020617;
-    border: 1px solid rgba(34, 211, 238, 0.25);
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 16px;
-    color: #e2e8f0;
-  }
-  .cmd span { color: #22d3ee; }
-  .footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin-top: auto;
-    color: #94a3b8;
-    font-size: 14px;
-    font-family: "IBM Plex Mono", monospace;
-  }
-  .brand {
-    font-weight: 700;
-    letter-spacing: -0.03em;
-  }
-  .brand em {
-    font-style: normal;
-    color: #22d3ee;
+    border-radius: 0;
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    box-shadow: 8px 8px 0 var(--ink);
   }
 
-  /* Square social 1080 */
+  .display {
+    font-family: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    line-height: 0.92;
+  }
+  .mono {
+    font-family: "IBM Plex Mono", Menlo, Consolas, monospace;
+  }
+  .band {
+    background: var(--band);
+    color: var(--ink);
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .cmd-strip {
+    background: var(--field);
+    color: var(--white);
+    font-family: "IBM Plex Mono", Menlo, monospace;
+    border: 2px solid var(--ink);
+  }
+  .cmd-strip .p { color: var(--band); }
+  .list {
+    font-family: "IBM Plex Mono", Menlo, monospace;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+  .list li { list-style: none; }
+  .list li::before {
+    content: "– ";
+    color: var(--mute);
+  }
+
+  /* ——— Square 1080 ——— */
   #card-square {
     width: 1080px;
     height: 1080px;
-    padding: 72px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  #card-square .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: stretch;
+    border-bottom: 3px solid var(--ink);
+  }
+  #card-square .brand-block {
+    padding: 28px 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  #card-square .brand-block .name {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 800;
+    font-size: 42px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  #card-square .brand-block .meta {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 14px;
+    color: var(--mute);
+    margin-top: 4px;
+  }
+  #card-square .stamp {
+    width: 220px;
+    background: var(--field);
+    color: var(--band);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-left: 3px solid var(--ink);
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 800;
+    text-transform: uppercase;
+    line-height: 1;
+  }
+  #card-square .stamp .big { font-size: 56px; letter-spacing: 0.04em; }
+  #card-square .stamp .sm { font-size: 18px; color: var(--white); margin-top: 8px; letter-spacing: 0.12em; }
+
+  #card-square .mid {
+    padding: 48px 40px 32px;
     display: flex;
     flex-direction: column;
     gap: 28px;
   }
   #card-square h1 {
-    font-size: 68px;
-    line-height: 1.05;
-    letter-spacing: -0.04em;
-    font-weight: 700;
-    max-width: 920px;
+    font-size: 92px;
+    max-width: 980px;
   }
-  #card-square p.sub {
-    font-size: 26px;
-    line-height: 1.4;
-    color: #cbd5e1;
-    max-width: 880px;
+  #card-square .lede {
+    font-size: 28px;
+    line-height: 1.35;
+    max-width: 860px;
+    color: var(--ink);
+  }
+  #card-square .two-col {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 28px;
+    margin-top: 8px;
+  }
+  #card-square .box {
+    border: 2px solid var(--ink);
+    padding: 20px 22px;
+    background: #e7e0d4;
+  }
+  #card-square .box h2 {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 18px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 12px;
+    color: var(--mute);
+  }
+  #card-square .bottom {
+    border-top: 3px solid var(--ink);
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  #card-square .cmd-strip {
+    padding: 22px 28px;
+    font-size: 22px;
+    display: flex;
+    align-items: center;
+  }
+  #card-square .url {
+    padding: 22px 28px;
+    border-left: 3px solid var(--ink);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 15px;
+    background: var(--band);
+    display: flex;
+    align-items: center;
   }
 
-  /* Landscape OG / X 1600x900 */
+  /* ——— OG 1600×900 ——— */
   #card-og {
     width: 1600px;
     height: 900px;
-    padding: 72px 80px;
     display: grid;
-    grid-template-columns: 1.25fr 0.95fr;
-    gap: 40px;
-    align-items: center;
+    grid-template-columns: 1.15fr 0.85fr;
   }
-  #card-og .left { display: flex; flex-direction: column; gap: 24px; height: 100%; justify-content: center; }
-  #card-og h1 {
-    font-size: 64px;
-    line-height: 1.05;
-    letter-spacing: -0.04em;
-    font-weight: 700;
+  #card-og .left {
+    padding: 56px 52px;
+    display: flex;
+    flex-direction: column;
+    border-right: 3px solid var(--ink);
   }
-  #card-og p.sub {
-    font-size: 24px;
-    line-height: 1.4;
-    color: #cbd5e1;
-  }
-  #card-og .terminal {
-    border-radius: 18px;
-    background: #020617;
-    border: 1px solid rgba(148,163,184,0.2);
-    padding: 22px 24px;
+  #card-og .eyebrow {
     font-family: "IBM Plex Mono", monospace;
-    font-size: 18px;
-    line-height: 1.7;
-    color: #e2e8f0;
-    box-shadow: inset 0 0 0 1px rgba(34,211,238,0.05);
+    font-size: 15px;
+    color: var(--mute);
+    margin-bottom: 20px;
   }
-  #card-og .terminal .muted { color: #64748b; }
-  #card-og .terminal .cyan { color: #22d3ee; }
-  #card-og .terminal .dim { color: #94a3b8; }
+  #card-og h1 {
+    font-size: 84px;
+    margin-bottom: 24px;
+  }
+  #card-og .lede {
+    font-size: 26px;
+    line-height: 1.35;
+    max-width: 640px;
+    margin-bottom: auto;
+  }
+  #card-og .cmd-strip {
+    margin-top: 32px;
+    padding: 18px 22px;
+    font-size: 20px;
+  }
+  #card-og .right {
+    background: var(--field);
+    color: var(--white);
+    padding: 48px 44px;
+    display: flex;
+    flex-direction: column;
+  }
+  #card-og .right h2 {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 22px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--band);
+    margin-bottom: 20px;
+  }
+  #card-og .right .list {
+    color: var(--white);
+    font-size: 20px;
+    line-height: 1.7;
+  }
+  #card-og .right .list li::before { color: var(--band); }
+  #card-og .right .note {
+    margin-top: auto;
+    padding-top: 24px;
+    border-top: 1px solid #4a4640;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 15px;
+    color: #b8b0a4;
+    line-height: 1.5;
+  }
 
-  /* Story 1080x1920 */
+  /* ——— Story 1080×1920 ——— */
   #card-story {
     width: 1080px;
     height: 1920px;
-    padding: 96px 72px;
+    display: flex;
+    flex-direction: column;
+  }
+  #card-story .band {
+    padding: 20px 36px;
+    font-size: 22px;
+    border-bottom: 3px solid var(--ink);
+  }
+  #card-story .body {
+    flex: 1;
+    padding: 56px 40px;
     display: flex;
     flex-direction: column;
     gap: 36px;
   }
   #card-story h1 {
-    font-size: 78px;
-    line-height: 1.05;
-    letter-spacing: -0.04em;
-    font-weight: 700;
+    font-size: 110px;
   }
-  #card-story p.sub {
-    font-size: 30px;
-    line-height: 1.4;
-    color: #cbd5e1;
+  #card-story .lede {
+    font-size: 32px;
+    line-height: 1.3;
   }
-  #card-story .big-cmd {
-    margin-top: 12px;
-    padding: 28px 30px;
-    border-radius: 20px;
-    background: #020617;
-    border: 1px solid rgba(34, 211, 238, 0.3);
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 28px;
-    color: #e2e8f0;
+  #card-story .facts {
+    border-top: 2px solid var(--ink);
+    border-bottom: 2px solid var(--ink);
+    padding: 8px 0;
   }
-  #card-story .big-cmd span { color: #22d3ee; }
-  #card-story .steps {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    margin-top: 12px;
-  }
-  #card-story .step {
-    display: flex;
-    gap: 18px;
-    align-items: flex-start;
-    padding: 22px 24px;
-    border-radius: 18px;
-    background: rgba(255,255,255,0.03);
-    border: 1px solid rgba(148,163,184,0.14);
-  }
-  #card-story .num {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
+  #card-story .facts .row {
     display: grid;
-    place-items: center;
-    background: rgba(34,211,238,0.12);
-    color: #22d3ee;
-    font-family: "IBM Plex Mono", monospace;
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-  #card-story .step strong {
-    display: block;
+    grid-template-columns: 140px 1fr;
+    gap: 12px;
+    padding: 18px 4px;
+    border-bottom: 1px solid var(--rule);
     font-size: 24px;
-    margin-bottom: 4px;
   }
-  #card-story .step span {
-    color: #94a3b8;
-    font-size: 18px;
+  #card-story .facts .row:last-child { border-bottom: 0; }
+  #card-story .facts .k {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--mute);
+    font-size: 20px;
+    padding-top: 4px;
+  }
+  #card-story .facts .v {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 22px;
+    line-height: 1.4;
+  }
+  #card-story .cmd-strip {
+    margin-top: auto;
+    padding: 28px 32px;
+    font-size: 26px;
+    line-height: 1.55;
+  }
+  #card-story .foot {
+    border-top: 3px solid var(--ink);
+    padding: 22px 36px;
+    display: flex;
+    justify-content: space-between;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 16px;
+    background: #e7e0d4;
   }
 
-  /* Banner thin 1500x500 */
+  /* ——— Banner 1500×500 ——— */
   #card-banner {
     width: 1500px;
     height: 500px;
-    padding: 56px 72px;
+    display: grid;
+    grid-template-columns: 160px 1fr 320px;
+  }
+  #card-banner .side {
+    background: var(--band);
+    border-right: 3px solid var(--ink);
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 800;
+    font-size: 42px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  #card-banner .main {
+    padding: 40px 44px;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 18px;
+    gap: 16px;
   }
   #card-banner h1 {
-    font-size: 52px;
-    letter-spacing: -0.04em;
-    line-height: 1.1;
+    font-size: 64px;
   }
-  #card-banner p.sub {
-    font-size: 22px;
-    color: #cbd5e1;
-    max-width: 1100px;
+  #card-banner .lede {
+    font-size: 24px;
+    max-width: 780px;
+    line-height: 1.3;
+  }
+  #card-banner .cmd-strip {
+    align-self: flex-start;
+    padding: 14px 18px;
+    font-size: 18px;
+  }
+  #card-banner .end {
+    background: var(--field);
+    color: var(--white);
+    border-left: 3px solid var(--ink);
+    padding: 36px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  #card-banner .end strong {
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--band);
+    letter-spacing: 0.04em;
   }
 
-  /* Agent wall square */
+  /* ——— Agents 1080 ——— */
   #card-agents {
     width: 1080px;
     height: 1080px;
-    padding: 72px;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+  }
+  #card-agents .head {
+    padding: 36px 40px 28px;
+    border-bottom: 3px solid var(--ink);
+  }
+  #card-agents .head .eyebrow {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 14px;
+    color: var(--mute);
+    margin-bottom: 12px;
   }
   #card-agents h1 {
-    font-size: 56px;
-    letter-spacing: -0.04em;
-    line-height: 1.08;
+    font-size: 64px;
   }
-  #card-agents .grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-    margin-top: 8px;
+  #card-agents table {
+    width: 100%;
+    border-collapse: collapse;
+    flex: 1;
   }
-  #card-agents .agent {
-    padding: 22px 24px;
-    border-radius: 16px;
-    background: rgba(2,6,23,0.65);
-    border: 1px solid rgba(148,163,184,0.16);
+  #card-agents th,
+  #card-agents td {
+    border-bottom: 2px solid var(--ink);
+    padding: 18px 28px;
+    text-align: left;
+    vertical-align: middle;
   }
-  #card-agents .agent strong {
-    display: block;
-    font-size: 22px;
-    margin-bottom: 6px;
+  #card-agents th {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mute);
+    background: #e7e0d4;
+    border-bottom: 3px solid var(--ink);
   }
-  #card-agents .agent code {
+  #card-agents td.name {
+    font-family: "Source Serif 4", Georgia, serif;
+    font-size: 24px;
+    font-weight: 600;
+    width: 42%;
+  }
+  #card-agents td.bin {
     font-family: "IBM Plex Mono", monospace;
-    color: #22d3ee;
-    font-size: 15px;
+    font-size: 20px;
   }
-  #card-agents .agent .tui {
-    margin-top: 8px;
-    color: #94a3b8;
-    font-size: 15px;
+  #card-agents td.note {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 16px;
+    color: var(--mute);
+  }
+  #card-agents .foot {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    border-top: 0;
+  }
+  #card-agents .cmd-strip {
+    padding: 20px 28px;
+    font-size: 20px;
+  }
+  #card-agents .license {
+    background: var(--band);
+    border-left: 3px solid var(--ink);
+    padding: 20px 28px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 800;
+    font-size: 24px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    letter-spacing: 0.04em;
   }
 </style>
 </head>
 <body>
 
-  <div class="label">card-square · 1080×1080 · Instagram / LinkedIn / general</div>
+  <div class="label">card-square · 1080×1080</div>
   <div class="card" id="card-square">
-    <div class="badge"><span class="glyph">◆</span> free · open source · MIT</div>
-    <h1>One terminal.<br>Every coding agent.<br>Their real TUI.</h1>
-    <p class="sub">Run Claude Code, Codex, Cursor Agent, Grok Build, OpenCode, Copilot CLI &amp; Antigravity — switch mid-task with <strong style="color:#22d3ee">Ctrl+]</strong>.</p>
-    <div class="agents">
-      <span class="chip">claude</span>
-      <span class="chip">codex</span>
-      <span class="chip">cursor-agent</span>
-      <span class="chip">grok</span>
-      <span class="chip">opencode</span>
-      <span class="chip">copilot</span>
-      <span class="chip">agy</span>
+    <div class="top">
+      <div class="brand-block">
+        <div class="name">Clodity</div>
+        <div class="meta">v0.2 · command-line utility</div>
+      </div>
+      <div class="stamp">
+        <div class="big">MIT</div>
+        <div class="sm">license</div>
+      </div>
     </div>
-    <div class="cmd"><span>$</span> npm i -g clodity && clodity</div>
-    <div class="footer">
-      <div class="brand">clo<em>dity</em></div>
-      <div>npmjs.com/package/clodity</div>
+    <div class="mid">
+      <h1 class="display">Run your coding agents. Switch when you need to.</h1>
+      <p class="lede">Clodity opens the real CLI for each tool—same project folder—and lets you move between them mid-session.</p>
+      <div class="two-col">
+        <div class="box">
+          <h2>Includes</h2>
+          <ul class="list">
+            <li>Claude Code · claude</li>
+            <li>Codex · codex</li>
+            <li>Cursor Agent · cursor-agent</li>
+            <li>Grok Build · grok</li>
+            <li>OpenCode · opencode</li>
+            <li>Copilot CLI · copilot</li>
+            <li>Antigravity · agy</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h2>How</h2>
+          <ul class="list">
+            <li>Full-screen agent UI unchanged</li>
+            <li>Ctrl+] opens the switch menu</li>
+            <li>Handoff file for the next agent</li>
+            <li>No account for Clodity itself</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="bottom">
+      <div class="cmd-strip"><span class="p">$</span>&nbsp;npm install -g clodity && clodity</div>
+      <div class="url">npmjs.com/package/clodity</div>
     </div>
   </div>
 
-  <div class="label">card-og · 1600×900 · X / Open Graph / blog header</div>
+  <div class="label">card-og · 1600×900</div>
   <div class="card" id="card-og">
     <div class="left">
-      <div class="badge"><span class="glyph">◆</span> free forever</div>
-      <h1>Stop juggling<br>agent terminals.</h1>
-      <p class="sub">Clodity launches each coding-agent CLI with its own native TUI — then one hotkey hands the task to the next agent.</p>
-      <div class="cmd"><span>$</span> npm install -g clodity</div>
-      <div class="footer" style="margin-top:28px">
-        <div class="brand">clo<em>dity</em></div>
-        <div>github.com/kshitizyadav6/clodity-agent</div>
-      </div>
+      <div class="eyebrow">clodity · open source · mit</div>
+      <h1 class="display">Keep the agent CLIs you already use.</h1>
+      <p class="lede">A small supervisor that starts each tool in its own interactive terminal, then switches on demand—same working directory, optional handoff notes.</p>
+      <div class="cmd-strip"><span class="p">$</span>&nbsp;npm install -g clodity</div>
     </div>
-    <div class="terminal">
-      <div class="muted"># session · claude</div>
-      <div><span class="cyan">◆</span> clodity · Ctrl+] for menu</div>
-      <div class="dim">… agent working in its native UI …</div>
-      <div style="margin-top:14px" class="muted"># switch</div>
-      <div><span class="cyan">◆</span> switched claude → codex</div>
-      <div><span class="cyan">◆</span> carried over: 14 file changes · 6 worklog entries</div>
-      <div class="dim">handoff: .clodity/handoff.md</div>
-      <div style="margin-top:14px" class="muted"># now on codex TUI</div>
-      <div>$ _</div>
+    <div class="right">
+      <h2>Binaries</h2>
+      <ul class="list">
+        <li>claude</li>
+        <li>codex</li>
+        <li>cursor-agent</li>
+        <li>grok</li>
+        <li>opencode</li>
+        <li>copilot</li>
+        <li>agy</li>
+      </ul>
+      <div class="note">You still log into each provider yourself. Clodity does not replace their UI or their billing.</div>
     </div>
   </div>
 
-  <div class="label">card-story · 1080×1920 · Reels / Stories / TikTok cover</div>
+  <div class="label">card-story · 1080×1920</div>
   <div class="card" id="card-story">
-    <div class="badge"><span class="glyph">◆</span> free · MIT</div>
-    <h1>Your agents.<br>Their TUIs.<br>One hotkey.</h1>
-    <p class="sub">Claude Code · Codex · Cursor · Grok · OpenCode · Copilot · Antigravity</p>
-    <div class="steps">
-      <div class="step">
-        <div class="num">1</div>
-        <div><strong>Install free</strong><span>npm install -g clodity</span></div>
+    <div class="band">Free install · Node 20.6+</div>
+    <div class="body">
+      <h1 class="display">One install. Several agent CLIs. Your project stays put.</h1>
+      <p class="lede">Press Ctrl+] when you want a different agent. No browser tabs. No rebuilt chat chrome.</p>
+      <div class="facts">
+        <div class="row"><div class="k">Install</div><div class="v">npm install -g clodity</div></div>
+        <div class="row"><div class="k">Run</div><div class="v">clodity</div></div>
+        <div class="row"><div class="k">Switch</div><div class="v">Ctrl+] in a live session</div></div>
+        <div class="row"><div class="k">Agents</div><div class="v">claude, codex, cursor-agent, grok, opencode, copilot, agy</div></div>
+        <div class="row"><div class="k">License</div><div class="v">MIT</div></div>
       </div>
-      <div class="step">
-        <div class="num">2</div>
-        <div><strong>Launch any agent</strong><span>Real interactive TUI — not a wrapper UI</span></div>
-      </div>
-      <div class="step">
-        <div class="num">3</div>
-        <div><strong>Switch mid-task</strong><span>Ctrl+] → pick provider → keep going</span></div>
+      <div class="cmd-strip">
+        <span class="p">$</span> npm install -g clodity<br>
+        <span class="p">$</span> clodity
       </div>
     </div>
-    <div class="big-cmd"><span>$</span> npm i -g clodity<br><span>$</span> clodity</div>
-    <div class="footer" style="margin-top:auto">
-      <div class="brand" style="font-size:28px">clo<em>dity</em></div>
-      <div style="font-size:16px">npmjs.com/package/clodity</div>
+    <div class="foot">
+      <span>github.com/kshitizyadav6/clodity-agent</span>
+      <span>npmjs.com/package/clodity</span>
     </div>
   </div>
 
-  <div class="label">card-banner · 1500×500 · GitHub / LinkedIn banner</div>
+  <div class="label">card-banner · 1500×500</div>
   <div class="card" id="card-banner">
-    <div class="badge"><span class="glyph">◆</span> free open source</div>
-    <h1>Clodity — every coding-agent CLI, one terminal</h1>
-    <p class="sub">Native TUIs for Claude Code, Codex, Cursor Agent, Grok Build, OpenCode, Copilot CLI &amp; Antigravity. Switch mid-task with Ctrl+].</p>
-    <div class="cmd"><span>$</span> npm i -g clodity && clodity</div>
+    <div class="side">Clodity</div>
+    <div class="main">
+      <h1 class="display">Switch coding-agent CLIs mid-task</h1>
+      <p class="lede">Passthrough for Claude Code, Codex, Cursor Agent, Grok Build, OpenCode, Copilot CLI, and Antigravity.</p>
+      <div class="cmd-strip"><span class="p">$</span>&nbsp;npm install -g clodity && clodity</div>
+    </div>
+    <div class="end">
+      <strong>MIT · free</strong>
+      <div>npmjs.com/package/clodity</div>
+      <div>Hotkey: Ctrl+]</div>
+    </div>
   </div>
 
-  <div class="label">card-agents · 1080×1080 · agent lineup</div>
+  <div class="label">card-agents · 1080×1080</div>
   <div class="card" id="card-agents">
-    <div class="badge"><span class="glyph">◆</span> works with</div>
-    <h1>Seven agent CLIs.<br>Each keeps its own TUI.</h1>
-    <div class="grid">
-      <div class="agent"><strong>Claude Code</strong><code>claude</code><div class="tui">Native interactive TUI</div></div>
-      <div class="agent"><strong>Codex</strong><code>codex</code><div class="tui">Native interactive TUI</div></div>
-      <div class="agent"><strong>Cursor Agent</strong><code>cursor-agent</code><div class="tui">Native interactive TUI</div></div>
-      <div class="agent"><strong>Grok Build</strong><code>grok</code><div class="tui">Native interactive TUI</div></div>
-      <div class="agent"><strong>OpenCode</strong><code>opencode</code><div class="tui">Native interactive TUI</div></div>
-      <div class="agent"><strong>Copilot CLI</strong><code>copilot</code><div class="tui">Native interactive TUI</div></div>
-      <div class="agent" style="grid-column: span 2"><strong>Antigravity</strong><code>agy</code><div class="tui">Native interactive TUI · switch any of them with Ctrl+]</div></div>
+    <div class="head">
+      <div class="eyebrow">Supported CLIs · each keeps its own interface</div>
+      <h1 class="display">What Clodity can launch</h1>
     </div>
-    <div class="footer">
-      <div class="brand">clo<em>dity</em></div>
-      <div>free · MIT · npm i -g clodity</div>
+    <table>
+      <thead>
+        <tr><th>Tool</th><th>Command</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="name">Claude Code</td><td class="bin">claude</td><td class="note">interactive</td></tr>
+        <tr><td class="name">Codex</td><td class="bin">codex</td><td class="note">interactive</td></tr>
+        <tr><td class="name">Cursor Agent</td><td class="bin">cursor-agent</td><td class="note">interactive</td></tr>
+        <tr><td class="name">Grok Build</td><td class="bin">grok</td><td class="note">interactive</td></tr>
+        <tr><td class="name">OpenCode</td><td class="bin">opencode</td><td class="note">interactive</td></tr>
+        <tr><td class="name">Copilot CLI</td><td class="bin">copilot</td><td class="note">interactive</td></tr>
+        <tr><td class="name">Antigravity</td><td class="bin">agy</td><td class="note">interactive</td></tr>
+      </tbody>
+    </table>
+    <div class="foot">
+      <div class="cmd-strip"><span class="p">$</span>&nbsp;npm install -g clodity</div>
+      <div class="license">MIT</div>
     </div>
   </div>
 

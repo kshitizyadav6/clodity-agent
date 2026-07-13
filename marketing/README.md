@@ -11,8 +11,8 @@ Ready-to-post **images**, **videos**, and **copy** for advertising Clodity.
 | `clodity-story-1080x1920.png` | 1080×1920 | Reels / Stories / TikTok cover |
 | `clodity-banner-1500x500.png` | 1500×500 | GitHub / LinkedIn banner |
 | `clodity-agents-1080.png` | 1080×1080 | Agent lineup (“works with”) |
-| `clodity-hero-atmosphere.jpg` | 16:9 | Atmospheric B-roll / video source |
-| `clodity-panels-atmosphere.jpg` | 16:9 | Atmospheric B-roll / video source |
+| `clodity-hero-atmosphere.jpg` | 16:9 | Flat graphic B-roll / video source |
+| `clodity-panels-atmosphere.jpg` | 16:9 | Flat graphic B-roll / video source |
 
 **Regenerate text cards** (after editing `scripts/cards.html`):
 
@@ -51,8 +51,10 @@ Tip: overlay the install line as on-screen text when posting vertical video (`np
 
 ## Brand notes
 
-- Accent: cyan (`#22d3ee`) on near-black  
-- Glyph: `◆`  
-- Promise: **native agent TUIs**, not a fake unified chat  
-- Price: **free / MIT**  
-- Always list agents by name when space allows  
+Avoid the default “AI product” look (cyan glow, dark grids, soft sans, hype slogans).
+
+- **Paper** `#efe9df` · **ink** `#14120f` · **safety yellow** `#f0b429` · **field** `#2a2824`
+- **Type:** Barlow Condensed (headlines) · Source Serif 4 (body) · IBM Plex Mono (commands)
+- **Layout:** hard borders, hard shadow, square corners—tool sticker / packing label
+- **Copy:** plain and specific (“opens the real CLI”, binary names)—not “one terminal to rule them all”
+- **Price:** MIT / free; always show install command when possible
