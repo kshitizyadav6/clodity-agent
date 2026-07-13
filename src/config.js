@@ -17,6 +17,10 @@ export function configPath() {
   return join(configDir(), "config.json");
 }
 
+export function projectConfigPath(cwd) {
+  return join(cwd, ".clodity", "config.json");
+}
+
 export function cachePath() {
   return join(configDir(), "cache.json");
 }
@@ -37,7 +41,7 @@ export async function writeJsonAtomic(path, value) {
   await rename(temporary, path);
 }
 
-export async function loadConfig() {
+export async function loadConfig(cwd = null) {
   const saved = await readJson(configPath(), {});
   const fallbackOrder = Array.isArray(saved.fallbackOrder)
     ? [...saved.fallbackOrder]
@@ -47,18 +51,28 @@ export async function loadConfig() {
   for (const id of DEFAULT_CONFIG.fallbackOrder) {
     if (!fallbackOrder.includes(id)) fallbackOrder.push(id);
   }
-  return {
+  const global = {
     ...DEFAULT_CONFIG,
     ...saved,
     fallbackOrder,
   };
+  if (!cwd) return global;
+  const local = await readJson(projectConfigPath(cwd), {});
+  return { ...global, ...local, fallbackOrder };
 }
 
 export async function saveConfig(config) {
   await writeJsonAtomic(configPath(), config);
 }
 
-export async function setDefaultProvider(providerId) {
+export async function setDefaultProvider(providerId, { cwd = null, local = false } = {}) {
+  if (local) {
+    if (!cwd) throw new Error("A project directory is required for --local config.");
+    const config = await readJson(projectConfigPath(cwd), {});
+    config.defaultProvider = providerId;
+    await writeJsonAtomic(projectConfigPath(cwd), config);
+    return loadConfig(cwd);
+  }
   const config = await loadConfig();
   config.defaultProvider = providerId;
   delete config.skippedDefault;

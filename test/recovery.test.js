@@ -105,7 +105,7 @@ function waitForOutput(getOutput, marker, from = 0, timeoutMs = 20000) {
       const index = getOutput().indexOf(marker, from);
       if (index !== -1) return resolve(index + marker.length);
       if (Date.now() - startedAt > timeoutMs) {
-        return reject(new Error(`timed out waiting for ${JSON.stringify(marker)}`));
+        return reject(new Error(`timed out waiting for ${JSON.stringify(marker)}\nOutput:\n${getOutput()}`));
       }
       setTimeout(tick, 40);
     };
@@ -178,6 +178,8 @@ async function crashALiveSession(t, pty, root, project) {
   const session = JSON.parse(await readFile(join(project, ".clodity", "session.json"), "utf8"));
   process.kill(session.supervisorPid, "SIGKILL");
   await waitForOutput(first.out, "CLODITY_EXITED");
+  const state = JSON.parse(await readFile(join(journalDir(project), "state.json"), "utf8"));
+  assert.ok(state.activity > 0, `expected watched activity before crash, received ${state.activity}\nOutput:\n${first.out()}`);
   return spawnClodity;
 }
 

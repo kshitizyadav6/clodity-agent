@@ -55,24 +55,34 @@ export function classify(status) {
 // fallbackOrder; else the first unverified. A blocked default is skipped
 // even though it is installed — a logged-in second choice beats a
 // logged-out default.
-export function resolveProvider(config, statuses) {
+export function resolveProvider(config, statuses, { lastProviderId = null } = {}) {
   const byId = new Map(statuses.map((status) => [status.id, status]));
   const preferred = byId.get(config.defaultProvider);
   const preferredTier = classify(preferred);
   if (preferredTier === "ready" || preferredTier === "unverified") {
-    return { status: preferred, fellBackFrom: null, reason: null };
+    return { status: preferred, fellBackFrom: null, reason: null, source: "default" };
   }
   const reason = preferredTier === "blocked" ? "logged out" : "not installed";
+  const last = byId.get(lastProviderId);
+  if (lastProviderId !== config.defaultProvider
+    && (classify(last) === "ready" || classify(last) === "unverified")) {
+    return {
+      status: last,
+      fellBackFrom: config.defaultProvider,
+      reason,
+      source: "last-healthy",
+    };
+  }
   for (const tier of ["ready", "unverified"]) {
     for (const id of config.fallbackOrder) {
       if (id === config.defaultProvider) continue; // Already checked above (#10).
       const candidate = byId.get(id);
       if (classify(candidate) === tier) {
-        return { status: candidate, fellBackFrom: config.defaultProvider, reason };
+        return { status: candidate, fellBackFrom: config.defaultProvider, reason, source: "fallback" };
       }
     }
   }
-  return { status: null, fellBackFrom: null, reason: null };
+  return { status: null, fellBackFrom: null, reason: null, source: null };
 }
 
 function cell(value, width) {

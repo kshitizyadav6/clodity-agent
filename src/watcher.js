@@ -1,14 +1,36 @@
 import { watch } from "node:fs";
-import { relative, sep } from "node:path";
-import { runCapture } from "./process-utils.js";
+import { readdir, stat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { fileExists, runCapture } from "./process-utils.js";
 
 const NUL = String.fromCharCode(0);
 const IGNORE = /(^|\/)(\.git|node_modules|\.clodity)(\/|$)/;
 const WORKLOG = ".clodity/journal/worklog.md";
+const SNAPSHOT_INTERVAL_MS = 1500;
+
+async function rootSnapshot(cwd) {
+  const snapshot = new Map();
+  let entries = [];
+  try {
+    entries = await readdir(cwd, { withFileTypes: true });
+  } catch {
+    return snapshot;
+  }
+  await Promise.all(entries.filter((entry) => entry.isFile()).map(async (entry) => {
+    try {
+      const info = await stat(join(cwd, entry.name));
+      snapshot.set(entry.name, `${info.mtimeMs}:${info.size}`);
+    } catch {
+      // The file changed again between readdir and stat.
+    }
+  }));
+  return snapshot;
+}
 
 // NUL-safe numstat: `added TAB deleted TAB name NUL`; a rename is
 // `added TAB deleted TAB NUL src NUL dst NUL`.
 async function diffNumstat(cwd) {
+  if (!await fileExists(join(cwd, ".git"))) return null;
   const result = await runCapture("git", ["diff", "--numstat", "-z"], { cwd, timeoutMs: 3000 });
   if (!result.ok) return null;
   const stats = new Map();
@@ -43,7 +65,16 @@ export function startWatcher({ cwd, journal, initialIgnorePaths = [] }) {
     if (parent) initialIgnores.add(parent);
   }
   let timer = null;
-  let watcher = null;
+  const watchers = [];
+  let snapshot = null;
+  let snapshotRunning = false;
+
+  function queue(name, delayMs = 2000) {
+    changed.add(name);
+    clearTimeout(timer);
+    timer = setTimeout(flush, delayMs);
+    timer.unref?.();
+  }
 
   async function flush() {
     const batch = [...changed].sort();
@@ -52,7 +83,7 @@ export function startWatcher({ cwd, journal, initialIgnorePaths = [] }) {
     const stats = await diffNumstat(cwd).catch(() => null);
     for (const name of batch) {
       const stat = stats?.get(name);
-      journal.event(`edit · ${name}${stat ? ` +${stat.added} -${stat.deleted}` : ""}`, { activity: true });
+      await journal.event(`edit · ${name}${stat ? ` +${stat.added} -${stat.deleted}` : ""}`, { activity: true });
     }
   }
 
@@ -71,24 +102,54 @@ export function startWatcher({ cwd, journal, initialIgnorePaths = [] }) {
       return;
     }
     if (IGNORE.test(normalized)) return;
-    changed.add(normalized);
-    clearTimeout(timer);
-    timer = setTimeout(flush, 2000);
-    timer.unref?.();
+    queue(normalized);
   }
 
   try {
-    watcher = watch(cwd, { recursive: true }, onChange);
-    watcher.on?.("error", () => { /* a dying watcher must not kill the session */ });
+    watchers.push(watch(cwd, { recursive: true }, onChange));
   } catch {
-    return { close: async () => {} };
+    // The root watcher below still provides useful coverage.
+  }
+  // Keep an explicit root watcher even when recursive watching appears to
+  // initialize. Some platform/runtime combinations accept `{ recursive:
+  // true }` but do not deliver events; the inexpensive root watcher keeps
+  // top-level project edits crash-recoverable in that case.
+  try {
+    watchers.push(watch(cwd, onChange));
+  } catch {
+    // Recursive watcher may still be active.
+  }
+  for (const watcher of watchers) {
+    watcher.on?.("error", () => { /* a dying watcher must not kill the session */ });
   }
 
+  const ready = rootSnapshot(cwd).then((value) => { snapshot = value; });
+  const snapshotTimer = setInterval(async () => {
+    if (snapshotRunning) return;
+    snapshotRunning = true;
+    try {
+      await ready;
+      const next = await rootSnapshot(cwd);
+      for (const name of new Set([...snapshot.keys(), ...next.keys()])) {
+        if (snapshot.get(name) !== next.get(name)) queue(name, 100);
+      }
+      snapshot = next;
+    } finally {
+      snapshotRunning = false;
+    }
+  }, SNAPSHOT_INTERVAL_MS);
+  snapshotTimer.unref?.();
+
   return {
+    ready,
     async close() {
+      clearInterval(snapshotTimer);
       clearTimeout(timer);
       timer = null;
-      try { watcher.close(); } catch { /* Already closed. */ }
+      for (const watcher of watchers) {
+        try { watcher.close(); } catch { /* Already closed. */ }
+      }
+      await ready;
       await flush();
     },
   };

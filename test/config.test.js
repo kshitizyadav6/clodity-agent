@@ -70,3 +70,26 @@ test("config defaults and sticky provider are persisted", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a project default overrides global config without rewriting it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "clodity-config-local-"));
+  const project = await mkdtemp(join(tmpdir(), "clodity-project-local-"));
+  const previous = process.env.CLODITY_CONFIG_DIR;
+  process.env.CLODITY_CONFIG_DIR = directory;
+  try {
+    await setDefaultProvider("claude");
+    await setDefaultProvider("codex", { cwd: project, local: true });
+
+    assert.equal((await loadConfig()).defaultProvider, "claude");
+    assert.equal((await loadConfig(project)).defaultProvider, "codex");
+    const global = JSON.parse(await readFile(join(directory, "config.json"), "utf8"));
+    const local = JSON.parse(await readFile(join(project, ".clodity", "config.json"), "utf8"));
+    assert.equal(global.defaultProvider, "claude");
+    assert.deepEqual(local, { defaultProvider: "codex" });
+  } finally {
+    if (previous === undefined) delete process.env.CLODITY_CONFIG_DIR;
+    else process.env.CLODITY_CONFIG_DIR = previous;
+    await rm(directory, { recursive: true, force: true });
+    await rm(project, { recursive: true, force: true });
+  }
+});

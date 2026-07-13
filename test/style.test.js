@@ -34,3 +34,11 @@ test("terminal control constants match alt-screen traffic", () => {
   assert.equal(term.UP, `${ESC}[A`);
   assert.equal(term.CTRL_C, String.fromCharCode(3));
 });
+
+test("terminal reset clears interactive modes providers may leave behind", () => {
+  assert.match(term.RESET, /\[0m/);
+  assert.match(term.RESET, /\[\?25h/);
+  assert.match(term.RESET, /\[\?1000l/);
+  assert.match(term.RESET, /\[\?2004l/);
+  assert.match(term.RESET, /\[\?1049l/);
+});

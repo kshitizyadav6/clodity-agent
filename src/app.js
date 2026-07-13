@@ -36,6 +36,8 @@ import { onTeardown } from "./teardown.js";
 import { startWatcher } from "./watcher.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { parseCliArgs } from "./cli-parser.js";
+import { select } from "./prompt.js";
 
 const TAKEOVER_PROMPT = "You are taking over an in-progress task from another agent. Read .clodity/handoff.md first, then continue.";
 
@@ -54,10 +56,16 @@ function sessionChanges(state) {
 export function usage() {
   return [
     "Usage:",
-    "  clodity                 Start the default provider",
-    "  clodity \"task\"          Start with an initial task",
+    "  clodity                         Start or resume",
+    "  clodity \"multi-word task\"       Start with the default agent",
+    "  clodity ask \"task\"              Send a one-word or quoted task",
+    "  clodity open <agent>             Open a specific agent",
+    "  clodity --agent <agent> \"task\"  Start a task with a specific agent",
     "  clodity --fresh         Start clean, skipping the recovery prompt",
     "  clodity use <provider>  Set the default provider",
+    "  clodity config get default-agent",
+    "  clodity config set default-agent <agent|ask> [--local]",
+    "  clodity agents          Show available agents",
     "  clodity doctor          Show provider rollcall (--refresh bypasses the cache)",
     "  clodity status          Show current session and last handoff",
     "  clodity handoff         Render a handoff from the journal on demand",
@@ -89,6 +97,26 @@ async function doctor({ refresh = false } = {}) {
   if (hints.length) console.log(["", ...hints.map((hint) => style.dim(hint))].join("\n"));
 }
 
+async function pickProvider(statuses) {
+  const choices = statuses.filter((status) => status.usable);
+  if (choices.length === 0) return null;
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stdin.setRawMode);
+  if (!interactive) throw new Error("Default agent is set to ask, but no interactive terminal is available.");
+  const render = (selected, first) => {
+    if (!first) process.stdout.write(`\x1b[${choices.length}A`);
+    for (let index = 0; index < choices.length; index += 1) {
+      const marker = index === selected ? style.accent("›") : " ";
+      process.stdout.write(`${marker} ${choices[index].displayName}\x1b[K\r\n`);
+    }
+  };
+  const index = await select({
+    length: choices.length,
+    before: () => process.stdout.write(`${style.line("Choose an agent")}\r\n\r\n`),
+    render,
+  });
+  return choices[index];
+}
+
 // Fuzzy provider matching for `use` (#13): exact id or display name first,
 // then a unique substring of either.
 export function matchProvider(input) {
@@ -101,7 +129,12 @@ export function matchProvider(input) {
   return { provider: matches.length === 1 ? matches[0] : null, matches };
 }
 
-async function useProvider(input) {
+async function useProvider(input, { cwd = null, local = false } = {}) {
+  if (input === "ask") {
+    await setDefaultProvider(input, { cwd, local });
+    console.log(`Default agent is now ask${local ? " for this project" : ""}.`);
+    return;
+  }
   const { provider, matches } = matchProvider(input);
   if (!provider) {
     const valid = providers.map((item) => item.id).join(", ");
@@ -109,11 +142,8 @@ async function useProvider(input) {
       ? `Ambiguous provider: ${input} (matches ${matches.map((item) => item.id).join(", ")}). Valid providers: ${valid}`
       : `Unknown provider: ${input}. Valid providers: ${valid}`);
   }
-  const statuses = await rollcall(providers, { force: true });
-  const status = statuses.find((item) => item.id === provider.id);
-  if (!status?.usable) throw new Error(`${provider.displayName} is not available.`);
-  await setDefaultProvider(provider.id);
-  console.log(`${provider.displayName} is now the default provider.`);
+  await setDefaultProvider(provider.id, { cwd, local });
+  console.log(`${provider.displayName} is now the default agent${local ? " for this project" : ""}.`);
 }
 
 async function showLogs(cwd) {
@@ -129,7 +159,7 @@ async function showLogs(cwd) {
 }
 
 async function showStatus(cwd) {
-  const config = await loadConfig();
+  const config = await loadConfig(cwd);
   const project = await readProjectStatus(cwd);
   // Report both the stored default and what would actually launch (#12),
   // using the same resolution the launcher itself uses (§4.3: a glance,
@@ -175,7 +205,7 @@ async function showStatus(cwd) {
   }
 }
 
-async function start(initialTask, cwd, { fresh = false } = {}) {
+async function start(initialTask, cwd, { fresh = false, providerId = null } = {}) {
   let config;
   if (await needsFirstRun()) {
     // The only time Clodity takes the foreground (§3). A null return means
@@ -186,7 +216,7 @@ async function start(initialTask, cwd, { fresh = false } = {}) {
       return;
     }
   } else {
-    config = await loadConfig();
+    config = await loadConfig(cwd);
   }
 
   // §5: deal with an interrupted session before anything launches.
@@ -219,7 +249,22 @@ async function start(initialTask, cwd, { fresh = false } = {}) {
   }
 
   let statuses = await rollcall(providers);
-  const resolution = resolveProvider(config, statuses);
+  const previousJournal = await readJournal(cwd);
+  let resolution;
+  if (providerId) {
+    const provider = getProvider(providerId);
+    if (!provider) throw new Error(`Unknown provider: ${providerId}.`);
+    const status = statuses.find((item) => item.id === provider.id);
+    if (!status?.usable) throw new Error(`${provider.displayName} is not available; Clodity did not select a fallback.`);
+    resolution = { status, fellBackFrom: null, reason: null, source: "explicit" };
+  } else if (config.defaultProvider === "ask") {
+    const status = await pickProvider(statuses);
+    resolution = { status, fellBackFrom: null, reason: null, source: "picker" };
+  } else {
+    resolution = resolveProvider(config, statuses, {
+      lastProviderId: previousJournal.state?.provider || null,
+    });
+  }
   if (!resolution.status) {
     console.error(formatRollcall(statuses));
     const hints = rollcallHints(statuses, getProvider);
@@ -290,6 +335,7 @@ async function start(initialTask, cwd, { fresh = false } = {}) {
       journal,
       initialIgnorePaths: [instructionMeta?.path, hooksMeta?.path].filter(Boolean),
     });
+    await watcher.ready;
     let scopeEnded = false;
     const endScope = async () => {
       if (scopeEnded) return;
@@ -368,30 +414,37 @@ async function start(initialTask, cwd, { fresh = false } = {}) {
 }
 
 export async function run(argv = process.argv.slice(2), cwd = process.cwd()) {
-  const [command, ...rest] = argv;
-  if (command === "--help" || command === "-h" || command === "help") {
+  const parsed = parseCliArgs(argv);
+  if (parsed.command === "help") {
     console.log(usage());
     return;
   }
-  if (command === "--version" || command === "-v") {
+  if (parsed.command === "version") {
     const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
     console.log(packageJson.version);
     return;
   }
-  if (command === "logs") return showLogs(cwd);
-  if (command === "onboard") {
+  if (parsed.command === "logs") return showLogs(cwd);
+  if (parsed.command === "onboard") {
     await onboard();
     return;
   }
-  if (command === "doctor") return doctor({ refresh: rest.includes("--refresh") });
-  if (command === "status") return showStatus(cwd);
-  if (command === "handoff") return showHandoff(cwd);
-  if (command === "use") {
-    if (rest.length !== 1) throw new Error("Usage: clodity-agent use <provider>");
-    return useProvider(rest[0]);
+  if (parsed.command === "doctor" || parsed.command === "agents") {
+    return doctor({ refresh: parsed.refresh });
   }
-  // --fresh bypasses the recovery prompt for scripts and impatient humans.
-  const sessionArgs = argv.filter((arg) => arg !== "--fresh");
-  const fresh = sessionArgs.length !== argv.length;
-  return start(sessionArgs.length ? sessionArgs.join(" ") : null, cwd, { fresh });
+  if (parsed.command === "status") return showStatus(cwd);
+  if (parsed.command === "handoff") return showHandoff(cwd);
+  if (parsed.command === "config-get") {
+    const config = await loadConfig(cwd);
+    console.log(config.defaultProvider);
+    return;
+  }
+  if (parsed.command === "config-set") {
+    return useProvider(parsed.value, { cwd, local: parsed.local });
+  }
+  if (parsed.command === "open") {
+    return start(null, cwd, { fresh: parsed.fresh, providerId: parsed.providerId });
+  }
+  if (parsed.command === "resume") return start(null, cwd);
+  return start(parsed.prompt, cwd, { fresh: parsed.fresh, providerId: parsed.providerId });
 }
