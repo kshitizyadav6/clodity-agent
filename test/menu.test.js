@@ -74,6 +74,26 @@ test("menu confirms switches and Esc/Ctrl+C never kill the child", async (t) => 
 
   term.write("\u001d");
   cursor = await waitForOutput(out, "Switch to Codex and make it default", cursor);
+  assert.match(output, /Claude Code ─────◇───── Codex/, "relay motif identifies the switch target");
+  assert.match(output, /j\/k also move · \? help · q exit/, "keyboard shortcuts stay visible");
+
+  term.write("?");
+  cursor = await waitForOutput(out, "CLODITY · shortcuts", cursor);
+  term.write("x");
+  cursor = await waitForOutput(out, "↑/↓ move · Enter select", cursor);
+
+  // Preview is two items below the first switch target: restart, then handoff.
+  term.write("j");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  term.write("j");
+  cursor = await waitForOutput(out, "Preview handoff", cursor);
+  term.write("\r");
+  cursor = await waitForOutput(out, "Clodity handoff · preview", cursor);
+  term.write("x");
+  cursor = await waitForOutput(out, "↑/↓ move · Enter select", cursor);
+  term.write("k");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  term.write("k");
 
   // Ctrl+C inside the menu closes it and kills nothing.
   term.write("\u0003");

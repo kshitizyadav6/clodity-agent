@@ -6,10 +6,11 @@ import { StringDecoder } from "node:string_decoder";
 import { TranscriptBuffer, FirstLineCapture } from "./transcript.js";
 import { clearSessionState, writeSessionState } from "./project-state.js";
 import { ensurePtyHelperExecutable } from "./pty-setup.js";
-import { providers } from "./providers/index.js";
+import { getProvider, providers } from "./providers/index.js";
 import { classify, rollcall } from "./rollcall.js";
 import { style, term } from "./style.js";
 import { onTeardown } from "./teardown.js";
+import { renderHandoff } from "./handoff.js";
 
 export function escapeByte(value) {
   const normalized = String(value).toLowerCase();
@@ -116,7 +117,7 @@ export async function runSession({
       type: "switch",
       providerId: item.id,
       tier: item.tier,
-      label: `Switch to ${item.displayName} and make it default${item.tier === "blocked" ? " · logged out" : ""}`,
+      label: `${getProvider(item.id)?.logo.glyph || "·"}  Switch to ${item.displayName} and make it default${item.tier === "blocked" ? " · logged out" : ""}`,
     })),
     // After a crash with real session activity, restarting can carry the
     // journal along (4.2); with nothing in the journal a plain restart is
@@ -124,6 +125,7 @@ export async function runSession({
     ...(!childAlive && journal?.state?.activity > 0
       ? [{ type: "restart-with-handoff", label: `Restart ${provider.displayName} with handoff` }]
       : [{ type: "restart", label: `Restart ${provider.displayName}` }]),
+    { type: "handoff", label: "Preview handoff" },
     { type: "status", label: "Show status" },
     ...(!childAlive ? [] : [{ type: "return", label: "Return to session" }]),
     { type: "quit", label: "Quit Clodity" },
@@ -137,21 +139,31 @@ export async function runSession({
   function drawMenu() {
     const items = menuItems();
     selection = Math.min(selection, items.length - 1);
+    const selected = items[selection];
+    const target = selected?.type === "switch" ? getProvider(selected.providerId) : null;
     const exitDescription = childExit?.signal
       ? `signal ${childExit.signal}`
       : `code ${childExit?.exitCode ?? "unknown"}`;
     const size = `${process.stdout.columns || cols}×${process.stdout.rows || rows}`;
-    const heading = childAlive
-      ? `clodity · ${provider.displayName} · PID ${child.pid} · ${elapsed()} · ${size}`
-      : `clodity · child exited with ${exitDescription}`;
+    const stateLine = childAlive
+      ? `Active · PID ${child.pid} · ${elapsed()} · ${size}`
+      : `${childExit?.exitCode === 0 && !childExit?.signal ? "Exited normally" : "Exited"} · ${exitDescription} · ${size}`;
+    const relay = target
+      ? `${provider.displayName} ─────◇───── ${target.displayName}`
+      : `${provider.logo.glyph || "◆"}  ${provider.displayName}`;
+    const task = journal?.state?.task ? `Task  ${journal.state.task}` : null;
     const lines = [
       term.CLEAR,
-      `${style.line(heading)}\r\n\r\n`,
+      `${style.line("CLODITY")}\r\n`,
+      `${style.accent(relay)}\r\n`,
+      `${style.dim(stateLine)}\r\n`,
+      ...(task ? [`\r\n${task}\r\n`] : []),
+      "\r\n",
       ...items.map((item, index) => {
         const label = item.tier === "blocked" ? style.dim(item.label) : item.label;
         return `${index === selection ? style.accent("›") : " "} ${label}\r\n`;
       }),
-      `\r\n${style.dim("  ↑/↓ move · Enter select")}`,
+      `\r\n${style.dim("  ↑/↓ move · Enter select · j/k also move · ? help · q exit")}`,
     ];
     process.stdout.write(lines.join(""));
   }
@@ -166,6 +178,37 @@ export async function runSession({
       `Started: ${startedAt}\r\n`,
       `State: ${childAlive ? "running" : "exited"}\r\n`,
       `\r\n${style.dim("press any key to return")}`,
+    ].join(""));
+  }
+
+  function drawHelp() {
+    menuView = "help";
+    process.stdout.write([
+      term.CLEAR,
+      `${style.line("CLODITY · shortcuts")}\r\n\r\n`,
+      "  ↑ ↓ / j k    Navigate\r\n",
+      "  Enter        Select\r\n",
+      "  Esc          Return to provider\r\n",
+      "  Ctrl+]       Toggle Clodity\r\n",
+      "  q            Finish and return to shell\r\n",
+      `\r\n${style.dim("  Press any key to return")}`,
+    ].join(""));
+  }
+
+  async function drawHandoffPreview() {
+    menuView = "handoff";
+    process.stdout.write(`${term.CLEAR}${style.line("Preparing handoff preview…")}`);
+    const content = await renderHandoff({ cwd });
+    if (!menuOpen || menuView !== "handoff") return;
+    const width = Math.max(40, process.stdout.columns || cols);
+    const limit = Math.max(8, (process.stdout.rows || rows) - 5);
+    const lines = content.split("\n").slice(0, limit)
+      .map((line) => line.length > width - 2 ? `${line.slice(0, width - 3)}…` : line);
+    process.stdout.write([
+      term.CLEAR,
+      `${style.line("Clodity handoff · preview")}\r\n\r\n`,
+      `${lines.join("\r\n")}\r\n`,
+      `\r\n${style.dim("  Read-only preview · press any key to return")}`,
     ].join(""));
   }
 
@@ -236,7 +279,7 @@ export async function runSession({
 
   function handleMenuInput(data) {
     const input = data.toString("utf8");
-    if (menuView === "status") {
+    if (["status", "help", "handoff"].includes(menuView)) {
       menuView = "list";
       drawMenu();
       return;
@@ -258,11 +301,14 @@ export async function runSession({
       return;
     }
     const items = menuItems();
-    if (input.includes(term.UP)) selection = (selection - 1 + items.length) % items.length;
-    else if (input.includes(term.DOWN)) selection = (selection + 1) % items.length;
+    if (input.includes(term.UP) || input === "k") selection = (selection - 1 + items.length) % items.length;
+    else if (input.includes(term.DOWN) || input === "j") selection = (selection + 1) % items.length;
+    else if (input === "?") return drawHelp();
+    else if (input === "q") return requestStop({ type: "quit" });
     else if (input === "\r" || input === "\n") {
       const item = items[selection];
       if (item.type === "status") return drawStatus();
+      if (item.type === "handoff") return drawHandoffPreview();
       if (item.type === "return") return closeMenu();
       if (item.type === "switch") {
         menuView = "confirm";
